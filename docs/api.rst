@@ -53,6 +53,9 @@ EOL Autenticação
 .. automodule:: apps.eol_autenticacao.api.views
    :members:
 
+.. automodule:: apps.eol_autenticacao.services.consulta_usuario
+   :members:
+
 .. automodule:: apps.eol_autenticacao.services.recuperacao_senha
    :members:
 
@@ -71,9 +74,6 @@ Provedores de identidade
    :members:
 
 .. automodule:: apps.provedores.keycloak
-   :members:
-
-.. automodule:: apps.provedores.services.consulta_usuario
    :members:
 
 Gestão de Usuário

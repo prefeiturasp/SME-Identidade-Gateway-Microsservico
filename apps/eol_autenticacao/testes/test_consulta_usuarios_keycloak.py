@@ -11,10 +11,11 @@ from keycloak.exceptions import (
     KeycloakGetError,
 )
 
-from apps.provedores.contratos import ProvedorIdentidade
+from apps.eol_autenticacao.services.consulta_usuario import (
+    consultar_dados_usuario,
+)
 from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
 from apps.provedores.keycloak import ProvedorKeycloak
-from apps.provedores.services.consulta_usuario import consultar_dados_usuario
 
 
 @pytest.mark.parametrize(
@@ -153,9 +154,7 @@ def test_servico_consulta_dados_com_o_provedor_unificado(
     obter_admin.return_value.get_users.return_value = (
         [conta] if conta is not None else []
     )
-    provedor: ProvedorIdentidade = ProvedorKeycloak()
-
-    assert consultar_dados_usuario("1234567", provedor) == esperado
+    assert consultar_dados_usuario("1234567") == esperado
     obter_admin.assert_called_once_with(max_retries=0)
 
 
@@ -175,4 +174,4 @@ def test_servico_preserva_indisponibilidade_na_consulta_de_dados(
             "Provedor de identidade indisponível\\.$"
         ),
     ):
-        consultar_dados_usuario("1234567", ProvedorKeycloak())
+        consultar_dados_usuario("1234567")

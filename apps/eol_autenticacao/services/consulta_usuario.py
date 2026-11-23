@@ -3,7 +3,11 @@
 from typing import Any
 
 from apps.provedores.contratos import ProvedorIdentidade
-from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
+from apps.provedores.excecoes import (
+    ConsultaUsuariosIndisponivelError,
+    ProvedorIndisponivelError,
+)
+from apps.provedores.fabrica import obter_provedor_identidade
 
 
 class UsuarioNaoEncontradoError(Exception):
@@ -13,17 +17,23 @@ class UsuarioNaoEncontradoError(Exception):
         super().__init__(message)
 
 
+def _obter_provedor() -> ProvedorIdentidade:
+    """Cria o provedor configurado e traduz falhas na inicialização."""
+    try:
+        return obter_provedor_identidade()
+    except ProvedorIndisponivelError as erro:
+        raise ConsultaUsuariosIndisponivelError from erro
+
+
 def existe_email_em_outro_usuario(
     login: str,
     email: str,
-    usuarios: ProvedorIdentidade,
 ) -> bool:
     """Verifica se o e-mail pertence a uma conta diferente da informada.
 
     Args:
         login: RF ou CPF do usuário que deve ser excluído da busca.
         email: E-mail completo a consultar.
-        usuarios: Implementação das consultas ao provedor de identidade.
 
     Returns:
         True se outra conta possuir o e-mail; False caso contrário.
@@ -32,6 +42,7 @@ def existe_email_em_outro_usuario(
         UsuarioNaoEncontradoError: Se não for possível identificar a conta.
         ConsultaUsuariosIndisponivelError: Se o provedor de identidade falhar.
     """
+    usuarios = _obter_provedor()
     usuario_id = usuarios.obter_id_por_login(login)
     if usuario_id is None:
         raise UsuarioNaoEncontradoError
@@ -44,13 +55,11 @@ def existe_email_em_outro_usuario(
 
 def consultar_dados_usuario(
     login: str,
-    usuarios: ProvedorIdentidade,
 ) -> dict[str, Any] | None:
     """Consulta os dados do usuário pelo login.
 
     Args:
         login: RF ou CPF do usuário a consultar.
-        usuarios: Implementação das consultas ao provedor de identidade.
 
     Returns:
         Dicionário com os dados do usuário ou None se não encontrado.
@@ -58,6 +67,7 @@ def consultar_dados_usuario(
     Raises:
         ConsultaUsuariosIndisponivelError: Se o provedor de identidade falhar.
     """
+    usuarios = _obter_provedor()
     try:
         return usuarios.consultar_dados_usuario(login)
     except Exception as e:
