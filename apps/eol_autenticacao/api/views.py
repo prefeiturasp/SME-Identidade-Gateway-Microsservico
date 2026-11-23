@@ -1,7 +1,11 @@
 """Views dos endpoints legados de autenticação."""
 
+import logging
+
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
+    OpenApiResponse,
     extend_schema,
 )
 from rest_framework import serializers
@@ -12,8 +16,31 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
-from apps.eol_autenticacao.api.serializers import TextoSemValorInicial
-from apps.eol_autenticacao.services import recuperacao_senha as recuperacao
+from apps.eol_autenticacao.api.serializers import (
+    AutenticacaoExternaRequestSerializer,
+    RetornoUsuarioExternoSerializer,
+    TextoSemValorInicial,
+)
+from apps.eol_autenticacao.services.autenticao_externa import (
+    CodigoSistemaInvalidoError,
+    CredenciaisExternasInvalidasError,
+    ServicoAutenticacaoExterna,
+    UsuarioExternoNaoEncontradoError,
+)
+from apps.eol_autenticacao.services.recuperacao_senha import (
+    RecuperacaoSenhaError,
+    alterar,
+    normalizar_uuid,
+    solicitar,
+    validar,
+)
+
+logger = logging.getLogger(__name__)
+
+_ERRO_GERAL = (
+    "Houve um comportamento inesperado do sistema. "
+    "Por favor, contate a SME."
+)
 
 
 class AlterarSenhaSerializer(serializers.Serializer):
@@ -63,7 +90,7 @@ class RecuperacaoBaseView(APIView):
             Resposta com o status e a mensagem do adaptador do MS-Token,
             ou a resposta produzida pelo tratamento padrão do DRF.
         """
-        if isinstance(exc, recuperacao.RecuperacaoSenhaError):
+        if isinstance(exc, RecuperacaoSenhaError):
             return Response(str(exc), status=exc.status)
         return super().handle_exception(exc)
 
@@ -109,7 +136,7 @@ class RecuperarSenhaView(RecuperacaoBaseView):
             sistema = int(request.query_params.get("sistema", 0))
         except (TypeError, ValueError):
             return Response("O sistema informado é inválido", status=400)
-        return Response(recuperacao.solicitar(request.data, sistema))
+        return Response(solicitar(request.data, sistema))
 
 
 class ValidarTokenView(RecuperacaoBaseView):
@@ -142,12 +169,11 @@ class ValidarTokenView(RecuperacaoBaseView):
             Booleano JSON informado pelo MS-Token, ou erro 400 quando o
             corpo não contiver um UUID em formato válido.
         """
-        if (
-            not isinstance(request.data, str)
-            or not recuperacao.normalizar_uuid(request.data)
+        if not isinstance(request.data, str) or not normalizar_uuid(
+            request.data
         ):
             return Response("O token informado é inválido", status=400)
-        return Response(recuperacao.validar(request.data))
+        return Response(validar(request.data))
 
 
 class AlterarSenhaView(RecuperacaoBaseView):
@@ -196,8 +222,64 @@ class AlterarSenhaView(RecuperacaoBaseView):
             }
         )
         entrada.is_valid(raise_exception=True)
-        login = recuperacao.alterar(
+        login = alterar(
             entrada.validated_data["Token"],
             entrada.validated_data["Senha"],
         )
         return Response(login)
+
+
+class AutenticacaoExternaView(APIView):
+    """Autentica usuários externos e devolve o contrato da API legada."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Autentica usuário externo no Keycloak",
+        request=AutenticacaoExternaRequestSerializer,
+        responses={
+            200: RetornoUsuarioExternoSerializer,
+            400: OpenApiResponse(response=OpenApiTypes.STR),
+            401: OpenApiResponse(response=OpenApiTypes.STR),
+            601: OpenApiResponse(response=OpenApiTypes.STR),
+        },
+        tags=["EOL Autenticação"],
+    )
+    def post(self, request: Request) -> Response:
+        """Autentica o usuário e devolve os dez campos do DTO legado.
+
+        Args:
+            request: Requisição com usuário, senha e código do sistema.
+
+        Returns:
+            Resposta com os dados do usuário em caso de sucesso, ou
+            mensagem de erro no formato esperado pelo Legado.
+
+        Raises:
+            ValidationError: Se os dados de entrada forem inválidos.
+        """
+        entrada = AutenticacaoExternaRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+
+        try:
+            dados = ServicoAutenticacaoExterna().autenticar(
+                usuario=entrada.validated_data["usuario"],
+                senha=entrada.validated_data["senha"],
+                codigo_sistema=entrada.validated_data["codigoSistema"],
+            )
+        except CodigoSistemaInvalidoError as exc:
+            resposta = Response(str(exc), status=400)
+            resposta.status_code = 601
+            return resposta
+        except (
+            UsuarioExternoNaoEncontradoError,
+            CredenciaisExternasInvalidasError,
+        ) as exc:
+            return Response(str(exc), status=401)
+        except Exception:
+            logger.exception("Falha na autenticação externa do EOL.")
+            return Response(_ERRO_GERAL, status=400)
+
+        serializer = RetornoUsuarioExternoSerializer(dados)
+        return Response(serializer.data, status=200)
