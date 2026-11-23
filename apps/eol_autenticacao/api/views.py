@@ -3,7 +3,6 @@
 from drf_spectacular.utils import (
     OpenApiParameter,
     extend_schema,
-    extend_schema_field,
 )
 from rest_framework import serializers
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -13,12 +12,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
+from apps.eol_autenticacao.api.serializers import TextoSemValorInicial
 from apps.eol_autenticacao.services import recuperacao_senha as recuperacao
-
-
-@extend_schema_field({"type": "string", "example": ""})
-class TextoSemValorInicial(serializers.CharField):
-    """Campo obrigatório exibido sem preenchimento inicial no Swagger."""
 
 
 class AlterarSenhaSerializer(serializers.Serializer):
