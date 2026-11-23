@@ -1,19 +1,9 @@
 """Regras de consulta de usuários independentes do provedor de identidade."""
 
-from collections.abc import Iterable
-from typing import Protocol
+from typing import Any
 
-
-class ConsultaUsuarios(Protocol):
-    """Operações de leitura."""
-
-    def obter_id_por_login(self, login: str) -> str | None:
-        """Retorna o ID da conta ou None quando o login não existir."""
-        ...
-
-    def listar_ids_por_email(self, email: str) -> Iterable[str]:
-        """Retorna os IDs de todas as contas com o e-mail completo."""
-        ...
+from apps.provedores.contratos import ProvedorIdentidade
+from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
 
 
 class UsuarioNaoEncontradoError(Exception):
@@ -23,19 +13,10 @@ class UsuarioNaoEncontradoError(Exception):
         super().__init__(message)
 
 
-class ConsultaUsuariosIndisponivelError(Exception):
-    """Não foi possível consultar o provedor de identidade."""
-
-    def __init__(
-        self, message: str = "Provedor de identidade indisponível."
-    ) -> None:
-        super().__init__(message)
-
-
 def existe_email_em_outro_usuario(
     login: str,
     email: str,
-    usuarios: ConsultaUsuarios,
+    usuarios: ProvedorIdentidade,
 ) -> bool:
     """Verifica se o e-mail pertence a uma conta diferente da informada.
 
@@ -59,3 +40,27 @@ def existe_email_em_outro_usuario(
         outro_id != usuario_id
         for outro_id in usuarios.listar_ids_por_email(email)
     )
+
+
+def consultar_dados_usuario(
+    login: str,
+    usuarios: ProvedorIdentidade,
+) -> dict[str, Any] | None:
+    """Consulta os dados do usuário pelo login.
+
+    Args:
+        login: RF ou CPF do usuário a consultar.
+        usuarios: Implementação das consultas ao provedor de identidade.
+
+    Returns:
+        Dicionário com os dados do usuário ou None se não encontrado.
+
+    Raises:
+        ConsultaUsuariosIndisponivelError: Se o provedor de identidade falhar.
+    """
+    try:
+        return usuarios.consultar_dados_usuario(login)
+    except Exception as e:
+        raise ConsultaUsuariosIndisponivelError(
+            f"Falha ao consultar dados do usuário: {e}"
+        ) from e

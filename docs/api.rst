@@ -35,9 +35,6 @@ Autenticação
 .. automodule:: apps.autenticacao.keycloak_admin
    :members:
 
-.. automodule:: apps.autenticacao.services
-   :members:
-
 .. automodule:: apps.autenticacao.gatilho_auditoria
    :members:
 
@@ -74,6 +71,9 @@ Provedores de identidade
    :members:
 
 .. automodule:: apps.provedores.keycloak
+   :members:
+
+.. automodule:: apps.provedores.services.consulta_usuario
    :members:
 
 Gestão de Usuário

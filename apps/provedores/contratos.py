@@ -1,7 +1,8 @@
 """Contrato de identidade independente da implementação do provedor."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +29,7 @@ class UsuarioIdentidade:
 
 
 class ProvedorIdentidade(Protocol):
-    """Operações exigidas pelo fluxo de recuperação de senha."""
+    """Operações de consulta de usuários e recuperação de senha."""
 
     @property
     def contexto(self) -> str:
@@ -47,6 +48,36 @@ class ProvedorIdentidade(Protocol):
 
         Returns:
             Conta normalizada ou None quando não encontrada.
+        """
+        ...
+
+    def obter_id_por_login(self, login: str) -> str | None:
+        """Resolve RF, CPF, e-mail ou username para o ID da conta.
+
+        Returns:
+            ID da conta ou None quando o login não existir.
+
+        Raises:
+            ConsultaUsuariosIndisponivelError: Se a consulta falhar.
+        """
+        ...
+
+    def listar_ids_por_email(self, email: str) -> Iterable[str]:
+        """Retorna os IDs de todas as contas com o e-mail exato.
+
+        Raises:
+            ConsultaUsuariosIndisponivelError: Se a consulta falhar.
+        """
+        ...
+
+    def consultar_dados_usuario(self, login: str) -> dict[str, Any] | None:
+        """Consulta os dados cadastrais por RF, CPF, e-mail ou username.
+
+        Returns:
+            Dados da conta ou None quando o login não existir.
+
+        Raises:
+            ConsultaUsuariosIndisponivelError: Se a consulta falhar.
         """
         ...
 
