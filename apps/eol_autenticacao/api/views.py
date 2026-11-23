@@ -95,7 +95,7 @@ class RecuperarSenhaView(RecuperacaoBaseView):
             )
         ],
         responses={200: {"type": "string"}},
-        tags=["Autenticação"],
+        tags=["EOL Autenticação"],
     )
     def post(self, request: Request) -> Response:
         """Solicita a recuperação e retorna o e-mail informado pelo MS-Token.
@@ -135,7 +135,7 @@ class ValidarTokenView(RecuperacaoBaseView):
             }
         },
         responses={200: {"type": "boolean"}},
-        tags=["Autenticação"],
+        tags=["EOL Autenticação"],
     )
     def post(self, request: Request) -> Response:
         """Verifica o formato do UUID e consulta sua validade no MS-Token.
@@ -171,7 +171,7 @@ class AlterarSenhaView(RecuperacaoBaseView):
         ),
         request=AlterarSenhaSerializer,
         responses={200: {"type": "string"}, 401: {"type": "string"}},
-        tags=["Autenticação"],
+        tags=["EOL Autenticação"],
     )
     def post(self, request: Request) -> Response:
         """Encaminha o formulário legado para a troca de senha no MS-Token.
