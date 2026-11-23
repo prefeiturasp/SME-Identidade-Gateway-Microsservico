@@ -311,6 +311,7 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         "ativo": bool(conta.get("enabled")),
         "cpf": (atributos.get("cpf") or [None])[0],
         "rf": (atributos.get("rf") or [None])[0],
+        "id_coresso": (atributos.get("id_coresso") or [None])[0],
         "roles": {
             "realm_access": claims.get("realm_access", {}),
             "resource_access": claims.get("resource_access", {}),

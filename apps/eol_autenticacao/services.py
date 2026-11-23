@@ -345,7 +345,7 @@ class ServicoAutenticacaoExterna:
             ) from exc
 
         return {
-            "usuarioId": str(resultado["kc_user_id"]),
+            "usuarioId": resultado.get("id_coresso"),
             "nome": resultado.get("nome"),
             "codigoRf": usuario,
             "numeroDocumento": resultado.get("cpf"),
