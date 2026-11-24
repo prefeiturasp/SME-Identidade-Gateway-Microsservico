@@ -124,6 +124,7 @@ KEYCLOAK_SENHA_ADMIN = os.getenv("KEYCLOAK_SENHA_ADMIN", "admin")
 KEYCLOAK_VERIFICAR_SSL = (
     os.getenv("KEYCLOAK_VERIFICAR_SSL", "true").lower() == "true"
 )
+KEYCLOAK_SUFIXO_CLIENT = os.getenv("KEYCLOAK_SUFIXO_CLIENT", "prod")
 
 # Client OIDC usado para autenticar usuário final via grant type
 # password (LoginView) e como client_id nas required actions de
