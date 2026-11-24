@@ -52,18 +52,9 @@ def obter_nome_eol(codigo_rf: str) -> str | None:
 
 
 def possui_contrato_externo_ativo(cpf: str) -> bool:
-    """Consulta contrato ativo usando o próprio login numérico como CPF."""
-    caminho = (
-        f"{_FUNCIONARIOS}/funcionario-externo/{quote(cpf, safe='')}"
-        "/contratos-ativos/"
-    )
-    resposta = _consultar("professores", caminho)
-    if resposta.status_code != 200:
-        raise ConsultaServicoError("professores")
-    ativo = _ler_json(resposta, "professores")
-    if not isinstance(ativo, bool):
-        raise ConsultaServicoError("professores")
-    return ativo
+    """Verifica se o CPF atende à regra de contrato externo do legado."""
+    # TODO: consumir a nova consulta de usuário externo do MS Professores.
+    raise ConsultaServicoError("professores")
 
 
 def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
