@@ -13,6 +13,7 @@ DomainName = Literal[
     "token",
     "auditoria",
     "abrangencia",
+    "professores",
 ]
 
 _CLIENTS: dict[DomainName, ServiceClient] = {}
