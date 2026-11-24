@@ -29,6 +29,8 @@ const envKeys = [
   "USUARIO_NOME",
   "USUARIO_EMAIL",
   "USUARIO_CPF",
+  "EOL_SGP_EMAIL",
+  "EOL_SGP_CPF",
   "USUARIO_RF",
   "USUARIO_KC_USER_ID",
   "USUARIO_PERFIL",
