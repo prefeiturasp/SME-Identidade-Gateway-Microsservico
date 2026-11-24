@@ -1,9 +1,8 @@
-"""Serviços dos endpoints legados de autenticação EOL."""
+"""Adaptador do contrato legado para a autenticação externa."""
 
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import quote
 from uuid import UUID
 
 from django.conf import settings
@@ -200,11 +199,11 @@ def _buscar_dados_funcionais_externos(login: str) -> dict[str, Any]:
         DadosFuncionaisExternosError: Se o serviço não retornar HTTP
             200 ou enviar dados incompatíveis com o contrato.
     """
-    caminho = (
-        f"/api/abrangencia/usuarios/{quote(login, safe='')}/"
+    url_abrangencia = (
+        f"/api/abrangencia/usuarios/{login}/"
         "dados-funcionais-autenticacao-externa"
     )
-    resposta = get_api_client("abrangencia").get(caminho)
+    resposta = get_api_client("abrangencia").get(url_abrangencia)
 
     if resposta.status_code != 200:
         raise DadosFuncionaisExternosError(
@@ -239,7 +238,9 @@ def _validar_senha_externa(
         senha: Senha informada na requisição.
 
     Returns:
-        Dados cadastrais e identificador do usuário autenticado.
+        Dados da conta autenticada, incluindo ``kc_user_id``,
+        identificador interno do Keycloak, e ``id_coresso``,
+        identificador original do CoreSSO, quando disponível.
 
     Raises:
         CredenciaisExternasInvalidasError: Se a senha for inválida.
@@ -300,8 +301,10 @@ class ServicoAutenticacaoExterna:
             codigo_sistema: Código do sistema para seleção de perfis.
 
         Returns:
-            Dicionário com os dez campos do retorno legado, usando
-            o UUID do Keycloak como ``usuarioId``.
+            Dicionário com os dez campos do retorno legado, utilizando
+            o identificador original do CoreSSO em ``usuarioId``.
+            Retorna ``None`` nesse campo quando o identificador não
+            estiver disponível no Keycloak.
 
         Raises:
             CodigoSistemaInvalidoError: Se o código do sistema for zero.
