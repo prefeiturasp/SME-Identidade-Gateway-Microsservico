@@ -51,6 +51,7 @@ def autenticar(login: str) -> DadosAutenticacaoSemSenha:
             uma falha de integração.
     """
     try:
+        #Login de um usuário externo, segundo Legado
         candidato_externo = len(login) > _TAMANHO_RF and login.isdecimal()
         provedor = obter_provedor_identidade()
         conta = provedor.buscar_usuario_compatibilidade(login)
@@ -69,12 +70,16 @@ def autenticar(login: str) -> DadosAutenticacaoSemSenha:
             raise AutenticacaoSemSenhaError("integracao") from erro
         if not id_coresso.int or not conta.id:
             raise AutenticacaoSemSenhaError("integracao")
-
+        #Regra do Legado considera login como rf quando rf vazio
         codigo_rf = (conta.rf or "").strip() or login
         nome_eol = " ".join((clientes.obter_nome_eol(codigo_rf) or "").split())
+        #Compara os nomes e se diferentes, persiste o valor do EOl
+        #no provedor
         if nome_eol and nome_eol != " ".join(conta.nome.split()):
             provedor.alterar_nome(conta.id, nome_eol)
-
+        #Login de um usuário externo segundo Legado,
+        #confirma a existência de perfis do Novo SGP
+        #E Contratos Ativos associados
         if (
             candidato_externo
             and not clientes.possui_perfil_no_sistema(conta.id, _SISTEMA_SGP)
