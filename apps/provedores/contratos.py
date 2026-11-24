@@ -28,6 +28,19 @@ class UsuarioIdentidade:
     cpf: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
+    """Dados da conta usados na autenticação compatível com o EOL.
+
+    Attributes:
+        id_coresso: Identificador da conta no CoreSSO, quando disponível.
+        precisa_atualizar_senha: Indica troca de senha obrigatória.
+    """
+
+    id_coresso: str | None = None
+    precisa_atualizar_senha: bool = False
+
+
 class ProvedorIdentidade(Protocol):
     """Operações de consulta de usuários e recuperação de senha."""
 
@@ -59,6 +72,19 @@ class ProvedorIdentidade(Protocol):
 
         Raises:
             ConsultaUsuariosIndisponivelError: Se a consulta falhar.
+        """
+        ...
+
+    def buscar_usuario_compatibilidade(
+        self, login: str
+    ) -> UsuarioIdentidadeCompatibilidade | None:
+        """Busca pelo login exato e inclui o identificador do CoreSSO.
+
+        Returns:
+            Conta normalizada ou None quando o login não existir.
+
+        Raises:
+            ProvedorIndisponivelError: Se a consulta falhar.
         """
         ...
 
@@ -118,6 +144,19 @@ class ProvedorIdentidade(Protocol):
 
         Raises:
             AlteracaoSenhaRejeitadaError: Se o provedor confirmar rejeição.
+            ProvedorIndisponivelError: Se o resultado não puder ser confirmado.
+        """
+        ...
+
+    def alterar_nome(self, usuario_id: str, nome: str) -> None:
+        """Defina o nome completo da conta.
+
+        Args:
+            usuario_id: Identificador da conta.
+            nome: Novo nome completo.
+
+        Raises:
+            AlteracaoNomeRejeitadaError: Se o nome for vazio ou rejeitado.
             ProvedorIndisponivelError: Se o resultado não puder ser confirmado.
         """
         ...

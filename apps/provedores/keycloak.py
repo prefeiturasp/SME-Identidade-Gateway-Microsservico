@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from dataclasses import asdict
 from typing import Any, cast
 
 from django.conf import settings
@@ -15,8 +16,12 @@ from apps.autenticacao.keycloak_admin import (
     buscar_usuario_por_login,
     obter_admin_keycloak,
 )
-from apps.provedores.contratos import UsuarioIdentidade
+from apps.provedores.contratos import (
+    UsuarioIdentidade,
+    UsuarioIdentidadeCompatibilidade,
+)
 from apps.provedores.excecoes import (
+    AlteracaoNomeRejeitadaError,
     AlteracaoSenhaRejeitadaError,
     ConsultaUsuariosIndisponivelError,
     ContaNaoEncontradaError,
@@ -71,6 +76,25 @@ class ProvedorKeycloak:
         except (KeycloakError, OSError) as erro:
             raise ProvedorIndisponivelError from erro
 
+    def _buscar_conta_por_username(self, login: str) -> dict[str, Any] | None:
+        """Busca o cadastro pelo username exato, ignorando a capitalização."""
+        usuarios = self._executar(
+            lambda: cast(
+                list[dict[str, Any]],
+                self._cliente.get_users(
+                    query={"username": login, "exact": True}
+                ),
+            )
+        )
+        return next(
+            (
+                usuario
+                for usuario in usuarios
+                if usuario.get("username", "").casefold() == login.casefold()
+            ),
+            None,
+        )
+
     def buscar_usuario_por_login(self, login: str) -> UsuarioIdentidade | None:
         """Consulta somente o username exato.
 
@@ -80,20 +104,24 @@ class ProvedorKeycloak:
         Returns:
             Conta normalizada ou None se o username não existir.
         """
-        usuarios = self._executar(
-            lambda: self._cliente.get_users(
-                query={"username": login, "exact": True}
-            )
-        )
-        conta = next(
-            (
-                usuario
-                for usuario in usuarios
-                if usuario.get("username", "").casefold() == login.casefold()
-            ),
-            None,
-        )
+        conta = self._buscar_conta_por_username(login)
         return self._normalizar(conta) if conta is not None else None
+
+    def buscar_usuario_compatibilidade(
+        self, login: str
+    ) -> UsuarioIdentidadeCompatibilidade | None:
+        """Inclui o ID do CoreSSO e a exigência de atualização de senha."""
+        conta = self._buscar_conta_por_username(login)
+        if conta is None:
+            return None
+        if not conta.get("id"):
+            raise ProvedorIndisponivelError
+        acoes = conta.get("requiredActions") or []
+        return UsuarioIdentidadeCompatibilidade(
+            **asdict(self._normalizar(conta)),
+            id_coresso=self._atributo(conta, "id_coresso"),
+            precisa_atualizar_senha="UPDATE_PASSWORD" in acoes,
+        )
 
     def _consultar_conta_por_login(self, login: str) -> dict[str, Any] | None:
         """Resolve o login legado e traduz falhas do SDK."""
@@ -233,8 +261,41 @@ class ProvedorKeycloak:
         except (KeycloakError, OSError) as erro:
             raise ProvedorIndisponivelError from erro
 
-    @staticmethod
-    def _normalizar(conta: dict[str, Any]) -> UsuarioIdentidade:
+    def alterar_nome(self, usuario_id: str, nome: str) -> None:
+        """Atualize o primeiro nome e os sobrenomes da conta no Keycloak.
+
+        Args:
+            usuario_id: Identificador da conta no realm.
+            nome: Novo nome completo.
+
+        Raises:
+            AlteracaoNomeRejeitadaError: Se o nome for vazio ou rejeitado.
+            ProvedorIndisponivelError: Se o resultado for incerto.
+        """
+        partes_nome = nome.split()
+        if not partes_nome:
+            raise AlteracaoNomeRejeitadaError("Informe um nome válido.")
+
+        primeiro_nome, *sobrenomes = partes_nome
+        try:
+            self._cliente.update_user(
+                user_id=usuario_id,
+                payload={
+                    "firstName": primeiro_nome,
+                    "lastName": " ".join(sobrenomes),
+                },
+            )
+        except KeycloakPutError as erro:
+            if erro.response_code == 400:
+                raise AlteracaoNomeRejeitadaError(
+                    "O provedor rejeitou a alteração de nome."
+                ) from erro
+            raise ProvedorIndisponivelError from erro
+        except (KeycloakError, OSError) as erro:
+            raise ProvedorIndisponivelError from erro
+
+    @classmethod
+    def _normalizar(cls, conta: dict[str, Any]) -> UsuarioIdentidade:
         """Traduz o cadastro do Keycloak para os dados da aplicação.
 
         Args:
@@ -243,15 +304,6 @@ class ProvedorKeycloak:
         Returns:
             Conta sem campos específicos do Keycloak.
         """
-        atributos = conta.get("attributes") or {}
-
-        def atributo(nome: str) -> str | None:
-            """Extrai um atributo textual, aceitando listas do Keycloak."""
-            valor = atributos.get(nome)
-            if isinstance(valor, list):
-                valor = valor[0] if valor else None
-            return valor if isinstance(valor, str) and valor else None
-
         return UsuarioIdentidade(
             id=str(conta["id"]),
             login=conta.get("username", ""),
@@ -260,6 +312,15 @@ class ProvedorKeycloak:
             ),
             email=conta.get("email"),
             ativo=bool(conta.get("enabled", False)),
-            rf=atributo("rf"),
-            cpf=atributo("cpf"),
+            rf=cls._atributo(conta, "rf"),
+            cpf=cls._atributo(conta, "cpf"),
         )
+
+    @staticmethod
+    def _atributo(conta: dict[str, Any], nome: str) -> str | None:
+        """Extrai um atributo textual, aceitando listas do Keycloak."""
+        atributos = conta.get("attributes") or {}
+        valor = atributos.get(nome)
+        if isinstance(valor, list):
+            valor = valor[0] if valor else None
+        return valor if isinstance(valor, str) and valor else None

@@ -32,3 +32,7 @@ class SenhaNoHistoricoError(AlteracaoSenhaRejeitadaError):
 
 class SenhaForaPoliticaError(AlteracaoSenhaRejeitadaError):
     """A senha foi rejeitada pela política de credenciais do provedor."""
+
+
+class AlteracaoNomeRejeitadaError(Exception):
+    """O novo nome é inválido ou foi recusado pelo provedor."""
