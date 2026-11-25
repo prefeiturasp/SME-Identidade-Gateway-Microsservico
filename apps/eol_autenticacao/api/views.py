@@ -271,16 +271,13 @@ class AutenticacaoSemSenhaView(APIView):
                 },
                 description=(
                     "API Key ausente ou inválida (detail). "
-                    "Conta ausente ou desabilitada "
+                    "Conta ausente, desabilitada ou sem vínculo elegível "
                     "(mensagem legada em string JSON)."
                 ),
             ),
             502: OpenApiResponse(
                 OpenApiTypes.STR,
-                description=(
-                    "Falha de integração, validação externa pendente "
-                    "ou id_coresso inválido."
-                ),
+                description="Falha de integração ou id_coresso inválido.",
             ),
             504: OpenApiResponse(
                 OpenApiTypes.STR,

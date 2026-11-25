@@ -19,6 +19,7 @@ _NOME = "Maria Silva"
 _BASE_PROFESSORES = "/api/v1/professores/funcionarios"
 _NOME_EOL = f"{_BASE_PROFESSORES}/nome-usuario-eol/{_RF}/"
 _FUNCIONARIO_EXTERNO = f"{_BASE_PROFESSORES}/funcionario-externo/{_CPF}/"
+_CONTRATOS_ATIVOS = f"/api/v1/funcionarios/{_CPF}/contratos-externos-ativos/"
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
 _USUARIO_AUSENTE = "Usuário não encontrado."
 _CREDENCIAIS_INVALIDAS = "Usuário ou senha incorretos."
@@ -257,23 +258,21 @@ def test_perfil_no_sgp_dispensa_consulta_de_contrato(
         httpx.Response(200, json={"perfis": [{"sistema_id": 42}]}),
     ],
 )
-def test_externo_sem_perfil_tem_validacao_pendente(
+def test_externo_sem_perfil_e_sem_contrato_ativo(
     integracoes: MagicMock, projecao: httpx.Response
 ) -> None:
-    """Retorna 502 quando a validação externa depende da integração futura."""
+    """Retorna 401 quando o candidato não tem perfil nem contrato ativo."""
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
     integracoes.token.get.return_value = projecao
-    integracoes.professores.get.return_value = httpx.Response(
-        200, json=[{"nome_pessoa": "Nome Novo"}]
-    )
+    integracoes.professores.get.side_effect = [
+        httpx.Response(200, json=[{"nome_pessoa": "Nome Novo"}]),
+        httpx.Response(200, json=[]),
+    ]
 
     resposta = _requisitar(_CPF)
 
-    assert resposta.status_code == 502
-    assert resposta.json() == _FALHA_TECNICA
-    integracoes.professores.get.assert_called_once_with(
-        _FUNCIONARIO_EXTERNO, params=None
-    )
+    assert resposta.status_code == 401
+    assert resposta.json() == _USUARIO_AUSENTE
     integracoes.assert_has_calls(
         [
             call.professores.get(_FUNCIONARIO_EXTERNO, params=None),
@@ -282,34 +281,61 @@ def test_externo_sem_perfil_tem_validacao_pendente(
                 payload={"firstName": "Nome", "lastName": "Novo"},
             ),
             call.token.get(_PERFIS, params={"sistema_id": 1000}),
+            call.professores.get(
+                _CONTRATOS_ATIVOS, params={"cd_funcao_externa": [1, 7]}
+            ),
         ]
     )
 
 
-@pytest.mark.parametrize(
-    ("login", "contrato_ativo", "status_esperado"),
-    [("12345678", True, 200), ("123456789012", False, 401)],
-)
-def test_resultado_da_validacao_externa(
-    integracoes: MagicMock,
-    login: str,
-    contrato_ativo: bool,
-    status_esperado: int,
+@pytest.mark.parametrize("funcao", [1, 7])
+def test_externo_sem_perfil_com_contrato_ativo(
+    integracoes: MagicMock, funcao: int
 ) -> None:
-    """Aplica o resultado da validação externa usando o próprio login."""
+    """Usa o CPF do login e aceita o contrato ativo de uma função elegível."""
+    conta = _conta(_CPF)
+    conta["attributes"]["cpf"] = ["999.999.999-99"]
+    integracoes.admin.get_users.return_value = [conta]
+    integracoes.professores.get.side_effect = [
+        httpx.Response(204),
+        httpx.Response(
+            200,
+            json=[
+                {
+                    "pessoa_id": 123,
+                    "cpf": _CPF,
+                    "nome": _NOME,
+                    "ue_codigo": "000532",
+                    "funcao": funcao,
+                }
+            ],
+        ),
+    ]
+
+    resposta = _requisitar(_CPF)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["usuarioId"] == _ID_CORESSO
+    assert integracoes.professores.get.call_args_list == [
+        call(_FUNCIONARIO_EXTERNO, params=None),
+        call(_CONTRATOS_ATIVOS, params={"cd_funcao_externa": [1, 7]}),
+    ]
+
+
+@pytest.mark.parametrize("login", ["12345678", "123456789012"])
+def test_externo_sem_perfil_com_cpf_fora_do_contrato(
+    integracoes: MagicMock, login: str
+) -> None:
+    """Evita consultar contratos para um login fora do formato de CPF."""
     conta = _conta(login)
     conta["attributes"]["cpf"] = ["012.345.678-90"]
     integracoes.admin.get_users.return_value = [conta]
-    with patch(
-        "apps.eol_autenticacao.services.clientes.possui_contrato_externo_ativo",
-        return_value=contrato_ativo,
-    ) as consulta:
-        resposta = _requisitar(login)
 
-    consulta.assert_called_once_with(login)
-    assert resposta.status_code == status_esperado
-    if not contrato_ativo:
-        assert resposta.json() == _USUARIO_AUSENTE
+    resposta = _requisitar(login)
+
+    assert resposta.status_code == 401
+    assert resposta.json() == _USUARIO_AUSENTE
+    assert integracoes.professores.get.call_count == 1
 
 
 @pytest.mark.parametrize(
@@ -325,6 +351,26 @@ def test_resultado_da_validacao_externa(
         ("token", httpx.Response(200, json={"perfis": None}), 502),
         ("token", httpx.Response(200, text="interno"), 502),
         ("token", httpx.ConnectError("interno"), 502),
+        ("contratos", httpx.Response(404), 502),
+        ("contratos", httpx.Response(200, text="interno"), 502),
+        ("contratos", httpx.Response(200, json={"contratos": []}), 502),
+        ("contratos", httpx.Response(200, json=[None]), 502),
+        (
+            "contratos",
+            httpx.Response(200, json=[{"cpf": "99999999999", "funcao": 7}]),
+            502,
+        ),
+        (
+            "contratos",
+            httpx.Response(200, json=[{"cpf": _CPF, "funcao": True}]),
+            502,
+        ),
+        (
+            "contratos",
+            httpx.Response(200, json=[{"cpf": _CPF, "funcao": 42}]),
+            502,
+        ),
+        ("contratos", httpx.ReadTimeout("interno"), 504),
     ],
 )
 def test_falhas_de_integracao_tem_resposta_estavel(
@@ -342,6 +388,8 @@ def test_falhas_de_integracao_tem_resposta_estavel(
             200, json=[{"nome_pessoa": "Nome Novo"}]
         )
         integracoes.admin.update_user.side_effect = erro
+    elif etapa == "contratos":
+        integracoes.professores.get.side_effect = [httpx.Response(204), erro]
     else:
         consulta = (
             integracoes.token.get

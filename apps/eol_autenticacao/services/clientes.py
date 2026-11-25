@@ -8,6 +8,7 @@ from django.conf import settings
 from apps.core.api_clients import DomainName, get_api_client
 
 _FUNCIONARIOS = "/api/v1/professores/funcionarios"
+_FUNCOES_EXTERNAS = (1, 7)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
 
 
@@ -20,7 +21,9 @@ class TempoLimiteConsultaError(ConsultaServicoError):
 
 
 def _consultar(
-    dominio: DomainName, caminho: str, params: dict[str, int] | None = None
+    dominio: DomainName,
+    caminho: str,
+    params: dict[str, int | list[int]] | None = None,
 ) -> httpx.Response:
     """Executa a consulta e converte falhas de transporte."""
     try:
@@ -72,9 +75,27 @@ def obter_nome_eol(
 
 
 def possui_contrato_externo_ativo(cpf: str) -> bool:
-    """Verifica se o CPF atende à regra de contrato externo do legado."""
-    # TODO: consumir a nova consulta de usuário externo do MS Professores.
-    raise ConsultaServicoError("professores")
+    """Verifica se o CPF tem contrato externo ativo em uma função elegível."""
+    if len(cpf) != 11 or not cpf.isascii() or not cpf.isdecimal():
+        return False
+
+    caminho = f"/api/v1/funcionarios/{cpf}/contratos-externos-ativos/"
+    resposta = _consultar(
+        "professores", caminho, {"cd_funcao_externa": list(_FUNCOES_EXTERNAS)}
+    )
+    if resposta.status_code != 200:
+        raise ConsultaServicoError("professores")
+
+    contratos = _ler_json(resposta, "professores")
+    if not isinstance(contratos, list) or any(
+        not isinstance(contrato, dict)
+        or contrato.get("cpf") != cpf
+        or type(contrato.get("funcao")) is not int
+        or contrato["funcao"] not in _FUNCOES_EXTERNAS
+        for contrato in contratos
+    ):
+        raise ConsultaServicoError("professores")
+    return bool(contratos)
 
 
 def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
