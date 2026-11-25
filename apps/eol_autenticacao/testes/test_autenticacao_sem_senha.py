@@ -18,6 +18,7 @@ _CPF = "01234567890"
 _NOME = "Maria Silva"
 _BASE_PROFESSORES = "/api/v1/professores/funcionarios"
 _NOME_EOL = f"{_BASE_PROFESSORES}/nome-usuario-eol/{_RF}/"
+_FUNCIONARIO_EXTERNO = f"{_BASE_PROFESSORES}/funcionario-externo/{_CPF}/"
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
 _USUARIO_AUSENTE = "Usuário não encontrado."
 _CREDENCIAIS_INVALIDAS = "Usuário ou senha incorretos."
@@ -228,15 +229,24 @@ def test_perfil_no_sgp_dispensa_consulta_de_contrato(
     """Envia o ID nativo da conta ao Token e usa o filtro do SGP."""
     settings.TOKEN_MS_URL = url_token
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
+    integracoes.professores.get.return_value = httpx.Response(
+        200, json=[{"nome_pessoa": "  Maria   de Souza  "}]
+    )
     integracoes.token.get.return_value = httpx.Response(
         200, json={"perfis": [{"sistema_id": 1000}], "contrato_externo": True}
     )
 
-    assert _requisitar(_CPF).status_code == 200
+    resposta = _requisitar(_CPF)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["nome"] == "Maria de Souza"
+    assert resposta.json()["codigoRf"] == _RF
     integracoes.token.get.assert_called_once_with(
         f"{prefixo}/perfis/{_ID_KEYCLOAK}/", params={"sistema_id": 1000}
     )
-    integracoes.professores.get.assert_called_once_with(_NOME_EOL, params=None)
+    integracoes.professores.get.assert_called_once_with(
+        _FUNCIONARIO_EXTERNO, params=None
+    )
 
 
 @pytest.mark.parametrize(
@@ -254,17 +264,19 @@ def test_externo_sem_perfil_tem_validacao_pendente(
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
     integracoes.token.get.return_value = projecao
     integracoes.professores.get.return_value = httpx.Response(
-        200, text="Nome Novo"
+        200, json=[{"nome_pessoa": "Nome Novo"}]
     )
 
     resposta = _requisitar(_CPF)
 
     assert resposta.status_code == 502
     assert resposta.json() == _FALHA_TECNICA
-    integracoes.professores.get.assert_called_once_with(_NOME_EOL, params=None)
+    integracoes.professores.get.assert_called_once_with(
+        _FUNCIONARIO_EXTERNO, params=None
+    )
     integracoes.assert_has_calls(
         [
-            call.professores.get(_NOME_EOL, params=None),
+            call.professores.get(_FUNCIONARIO_EXTERNO, params=None),
             call.admin.update_user(
                 user_id=_ID_KEYCLOAK,
                 payload={"firstName": "Nome", "lastName": "Novo"},
@@ -306,6 +318,7 @@ def test_resultado_da_validacao_externa(
         ("keycloak", KeycloakConnectionError("interno"), 502),
         ("atualizacao", KeycloakPutError("interno", response_code=400), 502),
         ("nome", httpx.Response(200, json="interno"), 502),
+        ("nome", httpx.Response(200, json=[{"nome_pessoa": None}]), 502),
         ("nome", httpx.Response(503, text="interno"), 502),
         ("nome", httpx.ReadTimeout("interno"), 504),
         ("token", httpx.Response(400, json={"detail": "interno"}), 502),
@@ -326,7 +339,7 @@ def test_falhas_de_integracao_tem_resposta_estavel(
         integracoes.admin.get_users.side_effect = erro
     elif etapa == "atualizacao":
         integracoes.professores.get.return_value = httpx.Response(
-            200, text="Nome Novo"
+            200, json=[{"nome_pessoa": "Nome Novo"}]
         )
         integracoes.admin.update_user.side_effect = erro
     else:

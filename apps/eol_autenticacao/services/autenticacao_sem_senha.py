@@ -72,7 +72,11 @@ def autenticar(login: str) -> DadosAutenticacaoSemSenha:
             raise AutenticacaoSemSenhaError("integracao")
         #Regra do Legado considera login como rf quando rf vazio
         codigo_rf = (conta.rf or "").strip() or login
-        nome_eol = " ".join((clientes.obter_nome_eol(codigo_rf) or "").split())
+        nome_eol = clientes.obter_nome_eol(
+            login if candidato_externo else codigo_rf,
+            candidato_externo=candidato_externo,
+        )
+        nome_eol = " ".join((nome_eol or "").split())
         #Compara os nomes e se diferentes, persiste o valor do EOl
         #no provedor
         if nome_eol and nome_eol != " ".join(conta.nome.split()):

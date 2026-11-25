@@ -39,14 +39,34 @@ def _ler_json(resposta: httpx.Response, dominio: DomainName) -> object:
         raise ConsultaServicoError(dominio) from erro
 
 
-def obter_nome_eol(codigo_rf: str) -> str | None:
-    """Retorna o nome em texto simples, quando houver cadastro no EOL."""
-    caminho = f"{_FUNCIONARIOS}/nome-usuario-eol/{quote(codigo_rf, safe='')}/"
+def obter_nome_eol(
+    codigo_rf: str, candidato_externo: bool = False
+) -> str | None:
+    """Retorna o nome no EOL pelo RF ou pelo CPF do candidato externo."""
+    rota = "funcionario-externo" if candidato_externo else "nome-usuario-eol"
+    caminho = f"{_FUNCIONARIOS}/{rota}/{quote(codigo_rf, safe='')}/"
     resposta = _consultar("professores", caminho)
     if resposta.status_code in (204, 404):
         return None
+    if resposta.status_code != 200:
+        raise ConsultaServicoError("professores")
+
+    if candidato_externo:
+        contratos = _ler_json(resposta, "professores")
+        if not isinstance(contratos, list):
+            raise ConsultaServicoError("professores")
+        if not contratos:
+            return None
+        contrato = contratos[0]
+        if not isinstance(contrato, dict):
+            raise ConsultaServicoError("professores")
+        nome = contrato.get("nome_pessoa")
+        if not isinstance(nome, str):
+            raise ConsultaServicoError("professores")
+        return nome
+
     tipo = resposta.headers.get("Content-Type", "").split(";", 1)[0]
-    if resposta.status_code != 200 or tipo.strip().lower() != "text/plain":
+    if tipo.strip().lower() != "text/plain":
         raise ConsultaServicoError("professores")
     return resposta.text
 
