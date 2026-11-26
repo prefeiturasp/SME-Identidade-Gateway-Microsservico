@@ -139,3 +139,102 @@ As consultas ao usuário, a verificação do histórico e a alteração da crede
 O adaptador `apps.provedores.keycloak.ProvedorKeycloak` usa a conexão administrativa já configurada no Gateway. `PROVEDOR_IDENTIDADE` seleciona a implementação e tem essa classe como padrão. Para a recuperação, a busca considera somente o login exato.
 
 O realm precisa ter `passwordHistory(5)` ou superior. O histórico considerado é o existente no Keycloak; senhas anteriores que não foram migradas não participam dessa verificação. Ao preparar a troca, o adaptador remove apenas a ação `UPDATE_PASSWORD`, preservando as demais ações pendentes da conta.
+
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao/externa/`
+
+Disponibiliza a autenticação externa com o contrato de retorno da API EOL legada. O **Keycloak** valida as credenciais e fornece os dados cadastrais e os perfis do sistema; o **MS-Abrangência** fornece os dados funcionais.
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao/externa/ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+{
+  "usuario": "1234567",
+  "senha": "<senha-do-usuario>",
+  "codigoSistema": 42
+}
+```
+
+### Dados de entrada
+
+| Campo | Tipo | Comportamento |
+| --- | --- | --- |
+| `usuario` | String | Login informado pelo consumidor. |
+| `senha` | String | Credencial validada pelo Keycloak. |
+| `codigoSistema` | Inteiro | Identifica o sistema para consultar os perfis. O valor padrão, quando omitido, é `0`, tratado pelo contrato legado como código não informado. |
+
+O serializer valida o tipo e os limites numéricos de `codigoSistema` antes de chamar o serviço. A senha não é devolvida na resposta.
+
+### Fluxo de autenticação externa
+
+1. O Gateway valida a API Key, o formato da requisição e o código do sistema. O código `0` é rejeitado antes de consultar as integrações; um login ausente também interrompe o fluxo.
+2. O Gateway consulta o MS-Abrangência em `GET /api/abrangencia/usuarios/{usuario}/dados-funcionais-autenticacao-externa`. A consulta ocorre **antes da validação da senha**, preservando a ordem do legado.
+3. O Gateway chama `keycloak_admin.autenticar(usuario, senha)`, que resolve a autenticação por RF e valida a credencial no Keycloak.
+4. Se o usuário não existir, a senha for inválida ou a conta estiver desabilitada, a autenticação não é concluída.
+5. Para uma conta ativa, o Gateway seleciona o client do sistema, consultando as roles atribuídas ao usuário no Keycloak.
+6. O Gateway combina os dados cadastrais, os GUIDs dos grupos CoreSSO e os dados funcionais, devolvendo os dez campos esperados pelo consumidor legado.
+
+### Composição dos dados de retorno
+
+| Campo | Origem e regra | Formato |
+| --- | --- | --- |
+| `usuarioId` | Atributo `id_coresso` da conta no Keycloak; **não** é o UUID interno do Keycloak (`kc_user_id`). | UUID ou `null` |
+| `nome` | Nome disponibilizado pela autenticação do Keycloak, composto pelos nomes e sobrenomes da conta. | String ou `null` |
+| `codigoRf` | Valor original informado em `usuario` na requisição. | String |
+| `numeroDocumento` | Atributo `cpf` da conta no Keycloak. | String ou `null` |
+| `email` | E-mail cadastrado no Keycloak. | String ou `null` |
+| `perfis` | GUIDs de grupos CoreSSO obtidos das roles do client associado ao sistema. | Lista de UUIDs ou `[]` |
+| `cargos` | Cargos retornados pelo MS-Abrangência. | Lista de `{codigo, nome}` ou `null` |
+| `cargosSobrePosto` | Cargos ou funções sobrepostas retornados pelo MS-Abrangência. | Lista de `{codigo, nome}` ou `null` |
+| `unidadesLotacao` | Unidades de lotação retornadas pelo MS-Abrangência. | Lista de `{codigo, nomeUnidade}` ou `null` |
+| `unidadeExercicio` | Unidade de exercício retornada pelo MS-Abrangência. | Objeto `{codigo, nomeUnidade}` ou `null` |
+
+### Seleção dos perfis CoreSSO
+
+- O Gateway procura clients com `coresso_sis_id` igual ao `codigoSistema` informado e seleciona aquele cujo `clientId` termina com `-<sufixo>`, sem diferenciar maiúsculas e minúsculas.
+- O sufixo é lido de `KEYCLOAK_SUFIXO_CLIENT`, quando definido nas configurações Django; na ausência dele, o serviço utiliza `prod`.
+- As roles atribuídas ao usuário são consultadas no client selecionado. Se necessário, o Gateway busca os detalhes da role para recuperar seus atributos.
+- Somente roles com `coresso_gru_id` válido são incluídas em `perfis`; o valor deve ser um UUID e o atributo `coresso_sis_id` da role deve corresponder ao sistema solicitado.
+- Quando não existe client com o código do sistema, ou quando não há roles elegíveis, `perfis` é uma lista vazia.
+
+### Respostas
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Credenciais válidas e conta ativa; retorna os dez campos do contrato legado, inclusive quando `perfis` é uma lista vazia. |
+| `400 Bad Request` | Entrada inválida (por exemplo, `codigoSistema` fora do tipo ou dos limites) ou falha técnica de integração, retornada com mensagem genérica. |
+| `401 Unauthorized` | API Key ausente ou inválida, usuário não encontrado, conta autenticada marcada como inativa ou credenciais incorretas. |
+| `601` (legado) | `codigoSistema` igual a `0` ou omitido; retorna a mensagem `"Informe o código do sistema."`. |
+
+O status `601` preserva o comportamento da API legada, embora não pertença ao intervalo padronizado de códigos HTTP. Para erros de autenticação de negócio, a API retorna as mensagens como strings JSON: `"Usuário não encontrado."` ou `"Usuário ou senha incorretos."`.
+
+Erros técnicos de consulta ao Keycloak, inconsistência de roles, falhas do MS-Abrangência e outras exceções capturadas pela view retornam `400` com a mensagem genérica:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+### Exemplo de autenticação concluída
+
+```json
+{
+  "usuarioId": "11111111-2222-4333-8444-555555555555",
+  "nome": "Maria Silva",
+  "codigoRf": "1234567",
+  "numeroDocumento": "00123456789",
+  "email": "maria@exemplo.com",
+  "perfis": ["22222222-3333-4444-8555-666666666666"],
+  "cargos": [
+    {"codigo": 1, "nome": "Professor"}
+  ],
+  "cargosSobrePosto": [],
+  "unidadesLotacao": [
+    {"codigo": "123", "nomeUnidade": "EMEF Exemplo"}
+  ],
+  "unidadeExercicio": null
+}
+```
+
+O endpoint não modifica usuários, senhas, vínculos ou roles: apenas autentica e consulta os dados necessários para compor a resposta legada.

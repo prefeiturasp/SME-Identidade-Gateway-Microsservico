@@ -4,6 +4,7 @@ from django.urls import path, re_path
 
 from apps.eol_autenticacao.api.views import (
     AlterarSenhaView,
+    AutenticacaoExternaView,
     AutenticacaoSemSenhaView,
     RecuperarSenhaView,
     ValidarTokenView,
@@ -24,6 +25,11 @@ urlpatterns = [
     ),
     re_path(
         r"^AlterarSenha/?$", AlterarSenhaView.as_view(), name="alterar-senha"
+    ),
+    path(
+        "externa/",
+        AutenticacaoExternaView.as_view(),
+        name="eol-autenticacao-externa",
     ),
     path(
         "AutenticarSemSenha/<str:login>",

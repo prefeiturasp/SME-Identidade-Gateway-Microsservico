@@ -2,7 +2,7 @@ const baseUrl = () => Cypress.env("API_URL");
 
 const apiHeaders = (options = {}) => {
   const headers = {
-    accept: "application/json",
+    accept: options.accept || "application/json",
     "Content-Type": "application/json",
   };
 
@@ -24,6 +24,12 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
       : Cypress.env("USUARIO_PERFIL"),
   );
   const email = encodeURIComponent(Cypress.env("USUARIO_EMAIL"));
+  const cpfValidacaoEmail = encodeURIComponent(
+    options.cpf !== undefined ? options.cpf : Cypress.env("USUARIO_CPF"),
+  );
+  const emailValidacao = encodeURIComponent(
+    options.email !== undefined ? options.email : Cypress.env("USUARIO_EMAIL"),
+  );
   const requests = {
     alterarEmail: ["POST", "/autenticacao/alterar-email/", {}],
     alterarEmailInvalido: [
@@ -76,6 +82,10 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
       },
     ],
     consultarUsuario: ["GET", `/usuarios/consultar/?email=${email}`],
+    validarEmailExistente: [
+      "GET",
+      `/eol-autenticacao-sgp/${cpfValidacaoEmail}/ValidarEmailExistente/${emailValidacao}`,
+    ],
     sincronizarUsuario: ["POST", "/usuarios/sincronizar/", {}],
     sincronizarUsuarioSemIdentificador: [
       "POST",

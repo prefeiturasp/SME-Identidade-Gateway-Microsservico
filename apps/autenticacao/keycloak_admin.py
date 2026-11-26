@@ -274,12 +274,15 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         senha: Senha em texto plano.
 
     Returns:
-        Dict com ``autenticado`` (bool) e, se sucesso, os dados da
-        conta (``kc_user_id``, ``username``, ``nome``, ``email``,
-        ``ativo``), ``roles`` (``realm_access``/``resource_access``
-        extraídos do access token) e do token (``access_token``,
-        ``refresh_token``, ``expires_in``); se falha, ``erro`` com o
-        motivo.
+        Dicionário com ``autenticado`` e, em caso de sucesso,
+        os dados da conta, incluindo ``kc_user_id`` (identificador
+        interno do Keycloak), ``id_coresso`` (identificador original
+        do CoreSSO), ``username``, ``nome``,
+        ``email``, ``ativo``, ``cpf`` e ``rf``.
+        Inclui também ``roles`` e os tokens de autenticação
+        (``access_token``, ``refresh_token`` e ``expires_in``).
+        Em caso de falha, retorna ``autenticado=False`` e ``erro``
+        com o motivo.
     """
     from keycloak import KeycloakOpenID
 
@@ -314,6 +317,7 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         "ativo": bool(conta.get("enabled")),
         "cpf": (atributos.get("cpf") or [None])[0],
         "rf": (atributos.get("rf") or [None])[0],
+        "id_coresso": (atributos.get("id_coresso") or [None])[0],
         "roles": {
             "realm_access": claims.get("realm_access", {}),
             "resource_access": claims.get("resource_access", {}),
