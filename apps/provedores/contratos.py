@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Protocol
+from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +26,16 @@ class UsuarioIdentidade:
     ativo: bool
     rf: str | None = None
     cpf: str | None = None
+
+
+class ProvedorAutorizacao(Protocol):
+    """Consulta de concessões por perfil independente do fornecedor."""
+
+    def consultar(
+        self, perfil: UUID, sistema: int = 1000
+    ) -> list[dict[str, int]]:
+        """Retorna pares normalizados de módulo e ação do perfil."""
+        ...
 
 
 class ProvedorIdentidade(Protocol):

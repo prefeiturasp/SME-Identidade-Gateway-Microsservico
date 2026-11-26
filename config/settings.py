@@ -87,6 +87,10 @@ API_KEY_HEADER = os.getenv("API_KEY_HEADER", "X-API-Key")
 PROVEDOR_IDENTIDADE = os.getenv(
     "PROVEDOR_IDENTIDADE", "apps.provedores.keycloak.ProvedorKeycloak"
 )
+PROVEDOR_AUTORIZACAO = os.getenv(
+    "PROVEDOR_AUTORIZACAO",
+    "apps.provedores.autorizacao.ProvedorAutorizacaoKeycloak",
+)
 
 # SME-Identidade-Token-Microsservico — destino do roteamento de
 # perfis/níveis de acesso (apps.autenticacao) e do health check

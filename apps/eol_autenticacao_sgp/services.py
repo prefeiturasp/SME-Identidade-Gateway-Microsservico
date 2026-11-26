@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+from django.conf import settings
 
 from apps.autenticacao import keycloak_admin
 from apps.core.api_clients import get_api_client
+from apps.provedores.excecoes import ProvedorIndisponivelError
+from apps.provedores.fabrica import obter_provedor_autorizacao
 
 _EMAIL_REGEX = re.compile(
     r"\A(?:"
@@ -17,6 +24,66 @@ _EMAIL_REGEX = re.compile(
     r")\Z",
     re.IGNORECASE,
 )
+
+_ERRO_PERMISSOES = "Não foi possível consultar as permissões do perfil."
+
+
+class ConsultaPermissoesPerfilError(Exception):
+    """Representa uma falha de comunicação na consulta de permissões."""
+
+    def __init__(self, status: int = 502) -> None:
+        """Inicializa a falha sem expor detalhes internos do destino."""
+        super().__init__(_ERRO_PERMISSOES)
+        self.status = status
+
+
+class ServicoPermissoesPerfil:
+    """Consulta as concessões e converte os códigos para o contrato legado."""
+
+    def carregar(self, perfil: UUID) -> list[int]:
+        """Consulta o perfil original do legado sem acessar uma conta.
+
+        Args:
+            perfil: GUID do grupo no CoreSSO.
+
+        Returns:
+            Lista de códigos ou lista vazia quando não houver permissões.
+
+        Raises:
+            ConsultaPermissoesPerfilError: Se o serviço falhar ou responder
+                fora do contrato; status 504 em caso de timeout.
+        """
+        prefixo = (
+            "/api/v1"
+            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
+            else "/identidade-token/api/v1"
+        )
+        try:
+            acessos = obter_provedor_autorizacao().consultar(perfil)
+            if not acessos:
+                return []
+            resposta = get_api_client("token").post(
+                f"{prefixo}/perfis/sgp/permissoes/traduzir/",
+                payload={"acessos": acessos},
+            )
+        except httpx.TimeoutException as erro:
+            raise ConsultaPermissoesPerfilError(504) from erro
+        except httpx.HTTPError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        except ProvedorIndisponivelError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        if resposta.status_code != 200:
+            raise ConsultaPermissoesPerfilError
+        try:
+            permissoes = resposta.json()
+        except ValueError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        if not isinstance(permissoes, list) or any(
+            not isinstance(codigo, int) or isinstance(codigo, bool)
+            for codigo in permissoes
+        ):
+            raise ConsultaPermissoesPerfilError
+        return permissoes
 
 
 class ConsultaAbrangenciaError(Exception):
