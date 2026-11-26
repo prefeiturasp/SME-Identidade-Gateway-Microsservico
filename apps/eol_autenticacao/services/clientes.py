@@ -8,7 +8,7 @@ from django.conf import settings
 from apps.core.api_clients import DomainName, get_api_client
 
 _FUNCIONARIOS = "/api/v1/professores/funcionarios"
-_FUNCOES_EXTERNAS = (1, 7)
+_FUNCOES_EXTERNAS = (1, 2, 3, 7, 18, 33, 48, 49, 51)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
 
 

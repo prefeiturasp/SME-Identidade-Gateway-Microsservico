@@ -20,6 +20,7 @@ _BASE_PROFESSORES = "/api/v1/professores/funcionarios"
 _NOME_EOL = f"{_BASE_PROFESSORES}/nome-usuario-eol/{_RF}/"
 _FUNCIONARIO_EXTERNO = f"{_BASE_PROFESSORES}/funcionario-externo/{_CPF}/"
 _CONTRATOS_ATIVOS = f"/api/v1/funcionarios/{_CPF}/contratos-externos-ativos/"
+_FUNCOES_EXTERNAS_ESPERADAS = [1, 2, 3, 7, 18, 33, 48, 49, 51]
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
 _USUARIO_AUSENTE = "Usuário não encontrado."
 _CREDENCIAIS_INVALIDAS = "Usuário ou senha incorretos."
@@ -282,13 +283,14 @@ def test_externo_sem_perfil_e_sem_contrato_ativo(
             ),
             call.token.get(_PERFIS, params={"sistema_id": 1000}),
             call.professores.get(
-                _CONTRATOS_ATIVOS, params={"cd_funcao_externa": [1, 7]}
+                _CONTRATOS_ATIVOS,
+                params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
             ),
         ]
     )
 
 
-@pytest.mark.parametrize("funcao", [1, 7])
+@pytest.mark.parametrize("funcao", _FUNCOES_EXTERNAS_ESPERADAS)
 def test_externo_sem_perfil_com_contrato_ativo(
     integracoes: MagicMock, funcao: int
 ) -> None:
@@ -318,7 +320,10 @@ def test_externo_sem_perfil_com_contrato_ativo(
     assert resposta.json()["usuarioId"] == _ID_CORESSO
     assert integracoes.professores.get.call_args_list == [
         call(_FUNCIONARIO_EXTERNO, params=None),
-        call(_CONTRATOS_ATIVOS, params={"cd_funcao_externa": [1, 7]}),
+        call(
+            _CONTRATOS_ATIVOS,
+            params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
+        ),
     ]
 
 

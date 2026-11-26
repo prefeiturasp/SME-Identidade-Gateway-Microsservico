@@ -16,7 +16,7 @@ O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espa
 1. O Gateway consulta uma conta habilitada e obtém o UUID público do atributo `id_coresso`, propagado pelo ETL. Este atributo é utilizado no retorno como usuarioID.
 2. O Gateway consulta o nome no MS Professores pelo RF do cadastro, usando o login quando o RF estiver ausente. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
 3. Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema `1000` no MS Token. Uma projeção inexistente equivale à ausência de perfis.
-4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos no MS Professores usando o CPF do login com 11 dígitos, filtrando pelas funções `1` e `7`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
+4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos no MS Professores usando o CPF do login com 11 dígitos, filtrando pelas funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` e `51`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
 
 O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. O campo `status` indica a situação da conta do CoreSSO. O código `1` indica conta ativa e `5` indica senha expirada, representada pela ação obrigatória `UPDATE_PASSWORD` no Keycloak.
 
