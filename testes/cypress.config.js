@@ -68,6 +68,14 @@ export default defineConfig({
 
     specPattern: ["cypress/e2e/**/*.feature"],
 
+    // Specs com todos os cenários em @ignore geram resultado sem duração e
+    // quebram o resumo final do cypress-cloud (pretty-ms: "Expected a finite number").
+    // Remover daqui quando o login do painel (/admin/api/login) voltar a responder.
+    excludeSpecPattern: [
+      "cypress/e2e/ui/dashboard.feature",
+      "cypress/e2e/ui/validar_novo_realm.feature",
+    ],
+
     defaultCommandTimeout: 60000,
     requestTimeout: 60000,
     execTimeout: 60000,
