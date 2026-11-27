@@ -52,7 +52,7 @@ pipeline {
                                         ${CYPRESS_AGENT_IMAGE} \
                                         sh -c "rm -rf allure-results && \
                                             npm install && \
-                                            npm install cypress@14.5.2 cypress-cloud@beta \
+                                            npm install cypress@15.21.2 cypress-cloud@1.13.1 \
                                             @shelex/cypress-allure-plugin allure-mocha crypto-js@4.1.1 --save-dev && \
                                             npx cypress-cloud run \
                                                     --parallel \

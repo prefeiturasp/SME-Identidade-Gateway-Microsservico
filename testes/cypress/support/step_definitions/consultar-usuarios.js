@@ -25,21 +25,26 @@ When("realizo consulta de dados do usuário sem informar login", () => {
 And("o retorno deve conter os dados cadastrais do usuário", () => {
   cy.get("@response").then((response) => {
     if (response.status === 200) {
-      expect(response.body).to.have.property(
-        "kc_user_id",
-        Cypress.env("USUARIO_KC_USER_ID"),
-      );
-      expect(response.body).to.have.property(
-        "username",
-        Cypress.env("USUARIO_LOGIN"),
-      );
-      expect(response.body).to.have.property(
-        "email",
-        Cypress.env("USUARIO_EMAIL"),
-      );
-      expect(response.body).to.have.property(
-        "rf",
-        Cypress.env("USUARIO_RF"),
+      cy.env([
+        "USUARIO_KC_USER_ID",
+        "USUARIO_LOGIN",
+        "USUARIO_EMAIL",
+        "USUARIO_RF",
+      ]).then(
+        ({
+          USUARIO_KC_USER_ID,
+          USUARIO_LOGIN,
+          USUARIO_EMAIL,
+          USUARIO_RF,
+        }) => {
+          expect(response.body).to.have.property(
+            "kc_user_id",
+            USUARIO_KC_USER_ID,
+          );
+          expect(response.body).to.have.property("username", USUARIO_LOGIN);
+          expect(response.body).to.have.property("email", USUARIO_EMAIL);
+          expect(response.body).to.have.property("rf", USUARIO_RF);
+        },
       );
     }
   });
@@ -48,15 +53,13 @@ And("o retorno deve conter os dados cadastrais do usuário", () => {
 And("o retorno deve conter o CPF e o nome cadastrados do usuário", () => {
   cy.get("@response").then((response) => {
     if (response.status === 200) {
-      expect(response.body).to.have.property(
-        "cpf",
-        Cypress.env("USUARIO_CPF"),
+      cy.env(["USUARIO_CPF", "USUARIO_NOME"]).then(
+        ({ USUARIO_CPF, USUARIO_NOME }) => {
+          expect(response.body).to.have.property("cpf", USUARIO_CPF);
+          expect(response.body).to.have.property("nome", USUARIO_NOME);
+          expect(response.body).to.have.property("ativo", true);
+        },
       );
-      expect(response.body).to.have.property(
-        "nome",
-        Cypress.env("USUARIO_NOME"),
-      );
-      expect(response.body).to.have.property("ativo", true);
     }
   });
 });

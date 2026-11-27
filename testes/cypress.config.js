@@ -19,10 +19,9 @@ const dbConfig = {
   database: process.env.DB_DATABASE,
 };
 
+// Valores sensíveis: lidos nos testes com cy.env()
 const envKeys = [
-  "API_URL",
   "API_KEY",
-  "API_KEY_HEADER",
   "USUARIO_LOGIN",
   "USUARIO_SENHA",
   "USUARIO_SENHA_INVALIDA",
@@ -34,16 +33,20 @@ const envKeys = [
   "USUARIO_RF",
   "USUARIO_KC_USER_ID",
   "USUARIO_PERFIL",
-  "ADMIN_URL",
   "ADMIN_LOGIN",
   "ADMIN_PASSWORD",
 ];
+
+// Valores públicos: lidos nos testes com Cypress.expose()
+const exposeKeys = ["API_URL", "API_KEY_HEADER", "ADMIN_URL"];
 
 const adminUiConfigured = ["ADMIN_URL", "ADMIN_LOGIN", "ADMIN_PASSWORD"].every(
   (key) => Boolean(process.env[key]),
 );
 
 export default defineConfig({
+  // O @shelex/cypress-allure-plugin (2.41.2) lê suas opções com Cypress.env(),
+  // então allowCypressEnv precisa continuar habilitado enquanto ele for usado.
   e2e: {
     watchForFileChanges: true,
 
@@ -147,14 +150,18 @@ export default defineConfig({
       // ENV
       // =========================
 
-      const customVariable = Object.fromEntries(
-        envKeys.map((key) => [key, process.env[key] ?? ""]),
-      );
-
       config.env = {
         ...config.env,
-        ...customVariable,
-        db: dbConfig,
+        ...Object.fromEntries(
+          envKeys.map((key) => [key, process.env[key] ?? ""]),
+        ),
+      };
+
+      config.expose = {
+        ...config.expose,
+        ...Object.fromEntries(
+          exposeKeys.map((key) => [key, process.env[key] ?? ""]),
+        ),
       };
 
       // =========================

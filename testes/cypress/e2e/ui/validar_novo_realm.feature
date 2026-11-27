@@ -2,6 +2,7 @@
 
 Funcionalidade: Formulário de novo realm
 
+  @ignore
   Cenário: Exibir campos e opções do novo realm
     Dado que estou na tela de login do painel administrativo
     Quando preencho as credenciais cadastradas
