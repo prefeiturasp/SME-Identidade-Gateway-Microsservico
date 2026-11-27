@@ -11,14 +11,15 @@ When("consulto o endpoint de validação de e-mail existente", () => {
         typeof email === "string" && email !== "",
         "EOL_SGP_EMAIL deve estar definido em testes/.env",
       ).to.eq(true);
-
-      cy.chamarEndpointSwagger("validarEmailExistente", {
-        cpf,
-        email,
-        accept: "*/*",
-      }).as("response");
     },
   );
+
+  // CPF e e-mail são lidos dentro do comando; passá-los como argumento os
+  // exibiria no nome do step (log do Cypress e relatório Allure).
+  cy.chamarEndpointSwagger("validarEmailExistente", {
+    usarDadosEol: true,
+    accept: "*/*",
+  }).as("response");
 });
 
 Then("a resposta deve confirmar que o e-mail existe", () => {

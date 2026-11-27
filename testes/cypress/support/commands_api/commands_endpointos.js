@@ -25,6 +25,8 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
         "USUARIO_PERFIL",
         "USUARIO_EMAIL",
         "USUARIO_CPF",
+        "EOL_SGP_CPF",
+        "EOL_SGP_EMAIL",
       ],
       { log: false },
     )
@@ -35,6 +37,8 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
         USUARIO_PERFIL,
         USUARIO_EMAIL,
         USUARIO_CPF,
+        EOL_SGP_CPF,
+        EOL_SGP_EMAIL,
       }) => {
         const login = encodeURIComponent(
           options.login !== undefined ? options.login : USUARIO_LOGIN,
@@ -43,11 +47,13 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
           options.perfil !== undefined ? options.perfil : USUARIO_PERFIL,
         );
         const email = encodeURIComponent(USUARIO_EMAIL);
+        // options.usarDadosEol: usa o CPF/e-mail do EOL/SGP lidos aqui dentro, para
+        // que esses valores não apareçam como argumento do comando no log/Allure.
         const cpfValidacaoEmail = encodeURIComponent(
-          options.cpf !== undefined ? options.cpf : USUARIO_CPF,
+          options.usarDadosEol ? EOL_SGP_CPF : USUARIO_CPF,
         );
         const emailValidacao = encodeURIComponent(
-          options.email !== undefined ? options.email : USUARIO_EMAIL,
+          options.usarDadosEol ? EOL_SGP_EMAIL : USUARIO_EMAIL,
         );
         const requests = {
           alterarEmail: ["POST", "/autenticacao/alterar-email/", {}],
