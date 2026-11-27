@@ -1,6 +1,8 @@
+import { requestSeguro } from "./request_seguro";
+
 Cypress.Commands.add("postLogin", (options = {}) => {
   return cy
-    .env(["USUARIO_LOGIN", "USUARIO_SENHA", "API_KEY"])
+    .env(["USUARIO_LOGIN", "USUARIO_SENHA", "API_KEY"], { log: false })
     .then(({ USUARIO_LOGIN, USUARIO_SENHA, API_KEY }) => {
       const body = {
         login: options.login !== undefined ? options.login : `${USUARIO_LOGIN}`,
@@ -25,7 +27,7 @@ Cypress.Commands.add("postLogin", (options = {}) => {
           options.apiKey !== undefined ? options.apiKey : API_KEY;
       }
 
-      return cy.request({
+      return requestSeguro({
         method: "POST",
         url: `${Cypress.expose("API_URL")}/autenticacao/login/`,
         headers,
@@ -36,7 +38,7 @@ Cypress.Commands.add("postLogin", (options = {}) => {
 });
 
 Cypress.Commands.add("postLogout", (refreshToken, options = {}) => {
-  return cy.env(["API_KEY"]).then(({ API_KEY }) => {
+  return cy.env(["API_KEY"], { log: false }).then(({ API_KEY }) => {
     const body = {};
 
     if (refreshToken !== undefined) {
@@ -53,7 +55,7 @@ Cypress.Commands.add("postLogout", (refreshToken, options = {}) => {
         options.apiKey !== undefined ? options.apiKey : API_KEY;
     }
 
-    return cy.request({
+    return requestSeguro({
       method: "POST",
       url: `${Cypress.expose("API_URL")}/autenticacao/logout/`,
       headers,
@@ -64,7 +66,7 @@ Cypress.Commands.add("postLogout", (refreshToken, options = {}) => {
 });
 
 Cypress.Commands.add("postValidarToken", (token, options = {}) => {
-  return cy.env(["API_KEY"]).then(({ API_KEY }) => {
+  return cy.env(["API_KEY"], { log: false }).then(({ API_KEY }) => {
     const body = {};
 
     if (token !== undefined) {
@@ -81,7 +83,7 @@ Cypress.Commands.add("postValidarToken", (token, options = {}) => {
         options.apiKey !== undefined ? options.apiKey : API_KEY;
     }
 
-    return cy.request({
+    return requestSeguro({
       method: "POST",
       url: `${Cypress.expose("API_URL")}/autenticacao/validar-token/`,
       headers,

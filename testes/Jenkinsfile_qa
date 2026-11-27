@@ -19,6 +19,12 @@ pipeline {
         ALLURE_RESULTS_PATH = 'testes/allure-results'
         DOCKER_REGISTRY_CREDENTIAL_ID = 'svc_jenkins'
         DOCKER_REGISTRY_URL = credentials('registryEndpoint')
+        // O projeto usa cy.env() e Cypress.expose() (Cypress 15+), por isso o npm install
+        // abaixo fixa CYPRESS_VERSION. ATENCAO: a imagem do agente ainda e a 14.5.2 e
+        // traz o binario do Cypress 14 em cache. Quando existir uma imagem
+        // cypress-agent com Cypress 15, trocar a tag abaixo para a mesma versao de
+        // CYPRESS_VERSION.
+        CYPRESS_VERSION = '15.21.2'
         CYPRESS_AGENT_IMAGE = "${DOCKER_REGISTRY_URL}/devops/cypress-agent:14.5.2"
         CYPRESS_ENV_CREDENTIAL_ID = 'cypress_env_identidade_gateway_ms'
         CYPRESS_RECORD_KEY = 'somekey'
@@ -52,7 +58,7 @@ pipeline {
                                         ${CYPRESS_AGENT_IMAGE} \
                                         sh -c "rm -rf allure-results && \
                                             npm install && \
-                                            npm install cypress@15.21.2 cypress-cloud@1.13.1 \
+                                            npm install cypress@${CYPRESS_VERSION} cypress-cloud@1.13.1 \
                                             @shelex/cypress-allure-plugin allure-mocha crypto-js@4.1.1 --save-dev && \
                                             npx cypress-cloud run \
                                                     --parallel \

@@ -1,9 +1,7 @@
 import { Given, When, Then } from "cypress-cucumber-preprocessor/steps";
 
 const validarValor = (name, value) => {
-  expect(value, `variável ${name} no arquivo .env`)
-    .to.be.a("string")
-    .and.not.be.empty;
+  expect(typeof value === "string" && value !== "", `variável ${name} no arquivo .env`).to.eq(true);
   return value;
 };
 
@@ -21,7 +19,7 @@ const getInputByLabel = (labelText) => {
 };
 
 const fillUsername = () => {
-  cy.env(["ADMIN_LOGIN"]).then(({ ADMIN_LOGIN }) => {
+  cy.env(["ADMIN_LOGIN"], { log: false }).then(({ ADMIN_LOGIN }) => {
     getInputByLabel("Usuário")
       .clear()
       .type(validarValor("ADMIN_LOGIN", ADMIN_LOGIN), { log: false });
@@ -29,7 +27,7 @@ const fillUsername = () => {
 };
 
 const fillPassword = () => {
-  cy.env(["ADMIN_PASSWORD"]).then(({ ADMIN_PASSWORD }) => {
+  cy.env(["ADMIN_PASSWORD"], { log: false }).then(({ ADMIN_PASSWORD }) => {
     getInputByLabel("Senha")
       .clear()
       .type(validarValor("ADMIN_PASSWORD", ADMIN_PASSWORD), { log: false });

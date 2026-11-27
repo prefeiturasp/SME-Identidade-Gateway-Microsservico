@@ -1,3 +1,5 @@
+import { requestSeguro } from "./request_seguro";
+
 const baseUrl = () => Cypress.expose("API_URL");
 
 const apiHeaders = (options = {}, apiKey) => {
@@ -16,13 +18,16 @@ const apiHeaders = (options = {}, apiKey) => {
 
 Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
   return cy
-    .env([
-      "API_KEY",
-      "USUARIO_LOGIN",
-      "USUARIO_PERFIL",
-      "USUARIO_EMAIL",
-      "USUARIO_CPF",
-    ])
+    .env(
+      [
+        "API_KEY",
+        "USUARIO_LOGIN",
+        "USUARIO_PERFIL",
+        "USUARIO_EMAIL",
+        "USUARIO_CPF",
+      ],
+      { log: false },
+    )
     .then(
       ({
         API_KEY,
@@ -120,7 +125,7 @@ Cypress.Commands.add("chamarEndpointSwagger", (endpoint, options = {}) => {
           throw new Error(`Endpoint Swagger desconhecido: ${endpoint}`);
 
         const [method, path, body] = request;
-        return cy.request({
+        return requestSeguro({
           method,
           url: `${baseUrl()}${path}`,
           headers: apiHeaders(options, API_KEY),
