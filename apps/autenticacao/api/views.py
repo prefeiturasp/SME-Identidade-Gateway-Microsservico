@@ -1,25 +1,4 @@
-"""Views do fluxo de login e níveis de acesso.
-
-Endpoints de entrada do Gateway para o domínio de autenticação e
-autorização. Todas consultam serviços reais: ``LoginView`` e
-``DadosUsuarioView`` falam com o Keycloak (via
-``apps.autenticacao.keycloak_admin``, mesmo padrão do comando
-``validar_login`` do SME-Identidade-ETL); ``LoginView``,
-``PerfisPorLoginView`` e ``DadosAcessoView`` também consultam a
-projeção de autorização no SME-Identidade-Token-Microsservico (via
-``apps.core.clientes.token_ms``), responsável por gerar o token
-enriquecido a partir dos dados da conta e da projeção do usuário.
-
-``LoginView`` já devolve a resposta completa numa única chamada
-(token enriquecido + claims + perfis + permissões), sem exigir uma
-segunda requisição a ``DadosAcessoView``. As demais views seguem
-disponíveis para consulta avulsa (ex.: recarregar perfis sem logar
-de novo).
-
-Todas as views exigem autenticação via ``AutenticacaoApiKey``, no
-mesmo padrão usado pelo SME-Identidade-ETL e pelo
-SME-Identidade-Token-Microsservico.
-"""
+"""Views do fluxo de login e níveis de acesso."""
 
 import logging
 
@@ -63,51 +42,8 @@ _TOKEN_MS_TIMEOUT = {"erro": "token-ms timeout"}
 _client = get_api_client("token")
 
 
-def _obter_token_enriquecido(
-    conta_keycloak: dict,
-    perfil: str | None,
-) -> dict | None:
-    """Obtém o token enriquecido gerado pelo Token-MS.
-
-    O Token-MS é responsável por montar e assinar o token
-    enriquecido. Em caso de indisponibilidade do serviço ou ausência
-    de dados para o usuário, retorna ``None`` para que o login não
-    falhe por causa de uma dependência complementar.
-
-    Args:
-        conta_keycloak: Dados da conta autenticada no Keycloak.
-        perfil: Identificador do perfil selecionado pelo usuário.
-
-    Returns:
-        Corpo da resposta contendo o token enriquecido e sua data de
-        expiração, ou ``None`` caso não seja possível obtê-los.
-    """
-    try:
-        resposta = _client.post(
-            f"/api/v1/token/enriquecido/{conta_keycloak['kc_user_id']}/",
-            payload={
-                **conta_keycloak,
-                "perfil": perfil,
-            },
-        )
-    except httpx.HTTPError:
-        return None
-
-    if resposta.status_code != 200:
-        return None
-    corpo: dict = resposta.json()
-    return corpo
-
-
 class LoginView(APIView):
-    """Autentica um usuário no Keycloak.
-
-    Equivale à Etapa 1 do fluxo legado
-    (``POST /api/v1/autenticacao``), mas autentica de verdade contra
-    o Keycloak — resolve ``login`` (RF, CPF, e-mail ou username) para
-    a conta real e valida a senha via OpenID Connect (grant type
-    ``password``).
-    """
+    """Autentica um usuário no Keycloak e retorna os tokens OIDC."""
 
     authentication_classes = [AutenticacaoApiKey]
 
@@ -119,27 +55,14 @@ class LoginView(APIView):
     def post(self, request: Request) -> Response:
         """Recebe login/senha e autentica contra o Keycloak.
 
-        Resposta completa numa única chamada: além dos tokens OIDC
-        brutos do Keycloak, solicita ao Token-MS o token
-        enriquecido já gerado e sua data de expiração —
-        sem exigir uma segunda requisição a
-        ``DadosAcessoView``. Ausência de projeção no Token-MS (ou o
-        serviço fora do ar) não bloqueia o login, já a autenticação
-        no Keycloak é o que importa: as claims de ``perfis``/
-        ``permissoes`` dentro do token enriquecido ficam vazias nesse
-        caso.
-
-        Autenticado o usuário, dispara também o gatilho de auditoria
-        — acessório e silencioso em caso de falha, pelo mesmo motivo
-        que o token enriquecido: o login já aconteceu de verdade no
-        Keycloak e não deve ser desfeito por uma dependência
-        complementar.
+        Após autenticar, dispara o gatilho de auditoria sem deixar que
+        uma falha no aviso impeça o login.
 
         Args:
             request: Requisição HTTP com ``login`` e ``senha``.
 
         Returns:
-            Identidade autenticada + tokens (OIDC e enriquecido);
+            Identidade autenticada e tokens OIDC do Keycloak;
             ``401`` se a senha for inválida; ``204`` (sem corpo) se o
             login não existir no Keycloak.
         """
@@ -158,14 +81,6 @@ class LoginView(APIView):
         disparar_gatilho(
             settings.KEYCLOAK_REALM,
             resultado.get("kc_user_id"),
-        )
-
-        token_enriquecido = (
-            _obter_token_enriquecido(resultado, perfil=None) or {}
-        )
-        resultado["token_enriquecido"] = token_enriquecido.get("token")
-        resultado["data_expiracao_token_enriquecido"] = token_enriquecido.get(
-            "data_expiracao"
         )
 
         saida = LoginResponseSerializer(resultado)
@@ -482,13 +397,7 @@ class DadosAcessoView(APIView):
 
 
 class ValidarTokenView(APIView):
-    """Valida um token enriquecido, sem exigir decodificação no cliente.
-
-    O Gateway é quem devolve o ``token_enriquecido`` no login — faz
-    sentido também ser o ponto de entrada para validá-lo depois,
-    sem o consumidor precisar saber que quem assina de fato é o
-    Token-MS nem chamá-lo diretamente.
-    """
+    """Valida um token enriquecido sem exigir decodificação no cliente."""
 
     authentication_classes = [AutenticacaoApiKey]
 
