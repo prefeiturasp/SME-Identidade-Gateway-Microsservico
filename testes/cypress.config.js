@@ -12,6 +12,46 @@ import axios from "axios";
 
 dotenv.config();
 
+// O cypress-cloud 1.13.1 monta o resumo final lendo stats.wallClockDuration (e
+// wallClockStartedAt/EndedAt) do resultado do after:spec, mas o Cypress 15 entrega
+// apenas stats.duration/startedAt/endedAt (duration é opcional). Sem esses campos o
+// resumo quebra com "TypeError: Expected a finite number" (pretty-ms), mesmo com todos
+// os specs aprovados. Esta função completa os campos antes de o plugin recebê-los.
+const completarEstatisticasDoSpec = (results) => {
+  if (!results || !results.stats) return results;
+
+  const { stats } = results;
+  const inicio = Date.parse(stats.startedAt);
+  const fim = Date.parse(stats.endedAt);
+  const duracao = Number.isFinite(stats.duration)
+    ? stats.duration
+    : Number.isFinite(inicio) && Number.isFinite(fim)
+      ? Math.max(fim - inicio, 0)
+      : 0;
+
+  return {
+    ...results,
+    stats: {
+      ...stats,
+      duration: duracao,
+      wallClockDuration: Number.isFinite(stats.wallClockDuration)
+        ? stats.wallClockDuration
+        : duracao,
+      wallClockStartedAt: stats.wallClockStartedAt ?? stats.startedAt,
+      wallClockEndedAt: stats.wallClockEndedAt ?? stats.endedAt,
+    },
+  };
+};
+
+// Encapsula o "on" para que o handler de after:spec do cloudPlugin receba os
+// resultados já normalizados, sem substituir nenhum handler registrado por ele.
+const comEstatisticasNormalizadas = (on) => (evento, handler) => {
+  if (evento !== "after:spec") return on(evento, handler);
+  return on(evento, (spec, results) =>
+    handler(spec, completarEstatisticasDoSpec(results)),
+  );
+};
+
 const dbConfig = {
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
@@ -68,9 +108,8 @@ export default defineConfig({
 
     specPattern: ["cypress/e2e/**/*.feature"],
 
-    // Specs com todos os cenários em @ignore geram resultado sem duração e
-    // quebram o resumo final do cypress-cloud (pretty-ms: "Expected a finite number").
-    // Remover daqui quando o login do painel (/admin/api/login) voltar a responder.
+    // Specs cujos cenários estão todos em @ignore (login do painel, /admin/api/login
+    // retorna 503). Remover daqui quando o painel voltar a responder.
     excludeSpecPattern: [
       "cypress/e2e/ui/dashboard.feature",
       "cypress/e2e/ui/validar_novo_realm.feature",
@@ -178,7 +217,7 @@ export default defineConfig({
 
       config.baseUrl = process.env.API_URL;
 
-      return await cloudPlugin(on, config);
+      return await cloudPlugin(comEstatisticasNormalizadas(on), config);
     },
   },
 });
