@@ -1,5 +1,9 @@
 # Autenticação e Níveis de Acesso
 
+Esta página descreve os contratos próprios de autenticação e acesso do
+Gateway. A recuperação de senha com o contrato legado está documentada
+em [EOL Autenticação](eol_autenticacao.md).
+
 Definido em `apps/autenticacao/`. Todas as rotas exigem `AutenticacaoApiKey`
 (header configurável, comparado a `settings.API_KEY` — mesmo padrão usado no
 SME-Identidade-ETL).
@@ -20,16 +24,8 @@ a mesma estratégia do comando `validar_login` do SME-Identidade-ETL: tenta
 username exato, depois os atributos customizados `rf` e `cpf`, e por
 último e-mail (se o valor contiver `@`).
 
-`POST /login/` resolve a conta e autentica a senha via
-`KeycloakOpenID.token()` (grant type `password`) — não é mock, é login
-real contra o Keycloak. Numa única resposta, também solicita ao
-SME-Identidade-Token-Microsservico a geração do **token enriquecido**,
-não sendo necessária uma segunda chamada para obtê-lo. `perfis` e
-`permissoes` fazem parte das claims do
-`token_enriquecido`; para obtê-los sem decodificar o JWT, usar
-`GET /usuarios/{login}/perfis/` ou
-`GET /usuarios/{login}/perfis/{perfil}/acesso/`, que retorna as
-permissões do perfil juntamente com o token.
+`POST /login/` autentica o usuário no Keycloak e retorna os dados da
+conta e os tokens OIDC.
 
 ```json
 // POST /login/
@@ -57,9 +53,7 @@ permissões do perfil juntamente com o token.
   },
   "access_token": "eyJhbGci...",
   "refresh_token": "eyJhbGci...",
-  "expires_in": 300,
-  "token_enriquecido": "eyJhbGci...",
-  "data_expiracao_token_enriquecido": "2026-07-20T10:14:34-03:00"
+  "expires_in": 300
 }
 ```
 
@@ -68,18 +62,6 @@ extraído direto dos claims do access token — sem filtragem ou renomeação.
 Depende dos protocol mappers configurados no client de login
 (`KEYCLOAK_LOGIN_CLIENT_ID`); `admin-cli` não os inclui, `auto-servico-qa`
 sim.
-
-`token_enriquecido` **não é** o `access_token` OIDC do Keycloak — é um JWT
-emitido pelo SME-Identidade-Token-Microsservico, com as claims de
-perfis/permissões já embutidas para o cliente consumir sem precisar de
-outra chamada. O token enriquecido carrega o contexto de autorização do
-usuário e é obtido pelo Gateway junto ao
-SME-Identidade-Token-Microsservico durante o fluxo de autenticação.
-
-Se o usuário não tiver projeção no SME-Identidade-Token-Microsservico
-(ou o serviço estiver fora do ar), o login **não falha** —
-`token_enriquecido` e sua data de expiração não são retornados na
-resposta.
 
 `GET /usuarios/{login}/dados/` retorna o mesmo formato, **sem** `roles` e
 sem os tokens (mesma resolução de `login`, sem autenticar senha). Montar
@@ -153,14 +135,7 @@ Se o token já estiver inválido ou expirado, a resposta continua `200` — o re
 | `GET` | `/usuarios/{login}/sistemas/` | Sistemas distintos que o usuário acessa |
 | `GET` | `/usuarios/{login}/perfis/{perfil}/acesso/` | Token enriquecido + permissões do perfil |
 
-Consulta avulsa — útil para recarregar perfis/permissões sem logar de
-novo. `POST /login/` já traz tudo isso numa única resposta (ver seção
-acima); estas rotas não são o único caminho para obter o token
-enriquecido.
-
-Ambas resolvem a conta do usuário no Keycloak (via
-`keycloak_admin.obter_dados_usuario`, mesma normalização usada em
-`GET /usuarios/{login}/dados/`).
+Essas rotas resolvem a conta do usuário no Keycloak.
 
 `GET /usuarios/{login}/perfis/` consulta os perfis de acesso do usuário
 no SME-Identidade-Token-Microsservico. Já
@@ -392,9 +367,7 @@ O token deve ser enviado às APIs protegidas utilizando o header HTTP:
 Authorization: Bearer <access_token>
 ```
 
-Diferente do `token_enriquecido` utilizado no fluxo de autenticação de
-usuários, este token é emitido diretamente pelo Keycloak e representa o
-sistema autenticado, não um usuário final.
+O token representa o sistema consumidor autenticado.
 
 ### Identificação do sistema consumidor
 

@@ -25,6 +25,8 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.autenticacao",
     "apps.gestao_usuario",
+    "apps.eol_autenticacao_sgp",
+    "apps.eol_autenticacao",
 ]
 
 MIDDLEWARE = [
@@ -82,6 +84,14 @@ REST_FRAMEWORK = {
 API_KEY = os.getenv("API_KEY", "")
 API_KEY_HEADER = os.getenv("API_KEY_HEADER", "X-API-Key")
 
+PROVEDOR_IDENTIDADE = os.getenv(
+    "PROVEDOR_IDENTIDADE", "apps.provedores.keycloak.ProvedorKeycloak"
+)
+PROVEDOR_AUTORIZACAO = os.getenv(
+    "PROVEDOR_AUTORIZACAO",
+    "apps.provedores.autorizacao.ProvedorAutorizacaoKeycloak",
+)
+
 # SME-Identidade-Token-Microsservico — destino do roteamento de
 # perfis/níveis de acesso (apps.autenticacao) e do health check
 # estendido (apps.core.clientes.token_ms).
@@ -118,6 +128,7 @@ KEYCLOAK_SENHA_ADMIN = os.getenv("KEYCLOAK_SENHA_ADMIN", "admin")
 KEYCLOAK_VERIFICAR_SSL = (
     os.getenv("KEYCLOAK_VERIFICAR_SSL", "true").lower() == "true"
 )
+KEYCLOAK_SUFIXO_CLIENT = os.getenv("KEYCLOAK_SUFIXO_CLIENT", "prod")
 
 # Client OIDC usado para autenticar usuário final via grant type
 # password (LoginView) e como client_id nas required actions de
@@ -147,3 +158,12 @@ ETL_TIMEOUT = float(os.getenv("ETL_TIMEOUT", "30"))
 # da API_KEY que os clientes usam para chamar o Gateway.
 API_KEY_ETL = os.getenv("API_KEY_ETL", "")
 API_KEY_ETL_HEADER = os.getenv("API_KEY_ETL_HEADER", "X-API-Key")
+
+ABRANGENCIA_MS_URL = os.getenv("ABRANGENCIA_MS_URL", "")
+API_KEY_ABRANGENCIA_MS = os.getenv("API_KEY_ABRANGENCIA_MS", "")
+
+PROFESSORES_MS_URL = os.getenv("PROFESSORES_MS_URL", "")
+API_KEY_PROFESSORES_MS = os.getenv("API_KEY_PROFESSORES_MS", "")
+API_KEY_PROFESSORES_MS_HEADER = os.getenv(
+    "API_KEY_PROFESSORES_MS_HEADER", "X-API-Key"
+)

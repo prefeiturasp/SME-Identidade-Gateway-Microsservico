@@ -33,4 +33,13 @@ urlpatterns = [
         f"{API_PREFIX}usuarios/",
         include("apps.gestao_usuario.api.urls"),
     ),
+    # Apps de Compatibilidade com o Legado
+    path(
+        f"{API_PREFIX}eol-autenticacao-sgp/",
+        include("apps.eol_autenticacao_sgp.api.urls"),
+    ),
+    path(
+        f"{API_PREFIX}eol-autenticacao/",
+        include("apps.eol_autenticacao.api.urls"),
+    ),
 ]

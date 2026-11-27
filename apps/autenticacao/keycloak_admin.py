@@ -5,11 +5,12 @@ Reaproveita o mesmo padrão de conexão do SME-Identidade-ETL
 mantendo um único jeito de instanciar ``KeycloakAdmin`` na
 plataforma SME-Identidade.
 
-As rotas de recuperação/alteração de senha e alteração de e-mail
-delegam integralmente ao Keycloak — não reimplementam geração de
-token de recuperação nem envio de e-mail, usam os mecanismos nativos
-(``send_update_account``, ``set_user_password``) já providos pelo
-Keycloak, evitando duplicar lógica de segurança sensível.
+As operações nativas deste módulo usam ``send_update_account``,
+``set_user_password`` e os demais recursos do Keycloak.
+
+O fluxo de recuperação compatível com o legado reutiliza este cliente
+pelo adaptador ``apps.provedores.keycloak``. Nesse fluxo, os códigos
+de recuperação e o envio de e-mail são gerenciados pelo MS-Token.
 """
 
 from __future__ import annotations
@@ -21,14 +22,21 @@ from typing import Any
 from django.conf import settings
 from jwcrypto.jwt import JWTExpired
 from keycloak import KeycloakOpenID
-from keycloak.exceptions import KeycloakAuthenticationError, KeycloakPostError
+from keycloak.exceptions import (
+    KeycloakAuthenticationError,
+    KeycloakPostError,
+)
 
 ERRO_USUARIO_NAO_ENCONTRADO = "usuário não encontrado"
 _TOKEN_TYPE_BEARER = "Bearer"
 
 
-def obter_admin_keycloak() -> Any:
+def obter_admin_keycloak(*, max_retries: int = 1) -> Any:
     """Retorna um cliente Keycloak Admin autenticado.
+
+    Args:
+        max_retries: Repetições de transporte permitidas pelo SDK.
+            Use zero para operações cujo resultado pode ser incerto.
 
     Returns:
         Instância de ``KeycloakAdmin`` conectada ao realm
@@ -43,6 +51,7 @@ def obter_admin_keycloak() -> Any:
         realm_name=settings.KEYCLOAK_REALM,
         user_realm_name="master",
         verify=settings.KEYCLOAK_VERIFICAR_SSL,
+        max_retries=max_retries,
     )
 
 
@@ -265,12 +274,15 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         senha: Senha em texto plano.
 
     Returns:
-        Dict com ``autenticado`` (bool) e, se sucesso, os dados da
-        conta (``kc_user_id``, ``username``, ``nome``, ``email``,
-        ``ativo``), ``roles`` (``realm_access``/``resource_access``
-        extraídos do access token) e do token (``access_token``,
-        ``refresh_token``, ``expires_in``); se falha, ``erro`` com o
-        motivo.
+        Dicionário com ``autenticado`` e, em caso de sucesso,
+        os dados da conta, incluindo ``kc_user_id`` (identificador
+        interno do Keycloak), ``id_coresso`` (identificador original
+        do CoreSSO), ``username``, ``nome``,
+        ``email``, ``ativo``, ``cpf`` e ``rf``.
+        Inclui também ``roles`` e os tokens de autenticação
+        (``access_token``, ``refresh_token`` e ``expires_in``).
+        Em caso de falha, retorna ``autenticado=False`` e ``erro``
+        com o motivo.
     """
     from keycloak import KeycloakOpenID
 
@@ -305,6 +317,7 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         "ativo": bool(conta.get("enabled")),
         "cpf": (atributos.get("cpf") or [None])[0],
         "rf": (atributos.get("rf") or [None])[0],
+        "id_coresso": (atributos.get("id_coresso") or [None])[0],
         "roles": {
             "realm_access": claims.get("realm_access", {}),
             "resource_access": claims.get("resource_access", {}),

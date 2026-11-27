@@ -1,0 +1,203 @@
+"""Consulta de concessões estáticas sem avaliação das roles de um usuário."""
+
+import json
+from copy import deepcopy
+from typing import Any
+from unittest.mock import Mock, patch
+from uuid import UUID
+
+from django.test import SimpleTestCase, override_settings
+from keycloak.exceptions import KeycloakError
+
+from apps.provedores.autorizacao import ProvedorAutorizacaoKeycloak, _atributo
+from apps.provedores.excecoes import ProvedorIndisponivelError
+from apps.provedores.fabrica import obter_provedor_autorizacao
+
+PERFIL = UUID("aaaaaaaa-0000-0000-0000-000000000001")
+FABRICA = "apps.provedores.autorizacao.obter_admin_keycloak"
+
+
+class TestAutorizacaoKeycloak(SimpleTestCase):
+    """Exige concessões explícitas e rejeita políticas contextuais."""
+
+    def setUp(self) -> None:
+        """Prepara uma concessão positiva sobre um módulo raiz do SGP."""
+        self.admin = Mock()
+        self.client_kc: dict[str, Any] = {
+            "id": "client",
+            "enabled": True,
+            "authorizationServicesEnabled": True,
+            "attributes": {
+                "coresso_sis_id": "1000",
+                "identidade.authz.status": "pronto",
+            },
+        }
+        self.admin.get_clients.return_value = [self.client_kc]
+        self.admin.get_client.return_value = self.client_kc
+        self.admin.get_client_roles.return_value = [
+            {
+                "id": "role",
+                "attributes": {"coresso_gru_id": [str(PERFIL)]},
+            }
+        ]
+        self.permission: dict[str, Any] = {
+            "id": "permission",
+            "name": f"identidade:acesso:{PERFIL}:10",
+            "type": "scope",
+            "logic": "POSITIVE",
+        }
+        self.admin.get_client_authz_permissions.return_value = [
+            self.permission
+        ]
+        associadas = self.admin.get_client_authz_permission_associated_policies
+        associadas.return_value = [{"id": "policy"}]
+        self.policy: dict[str, Any] = {
+            "id": "policy",
+            "type": "role",
+            "logic": "POSITIVE",
+            "config": {
+                "roles": json.dumps([{"id": "role", "required": True}])
+            },
+        }
+        self.admin.get_client_authz_policy.return_value = self.policy
+        self.admin.get_client_authz_policy_resources.return_value = [
+            {"_id": "resource"}
+        ]
+        self.admin.get_client_authz_policy_scopes.return_value = [
+            {"name": "alterar"},
+            {"name": "consultar"},
+            {"name": "consultar"},
+        ]
+        self.resource: dict[str, Any] = {
+            "attributes": {
+                "coresso_sis_id": ["1000"],
+                "coresso_mod_id": ["10"],
+                "modulo_raiz": ["true"],
+            }
+        }
+        self.admin.get_client_authz_resource.return_value = self.resource
+
+    def consultar(self) -> list[dict[str, int]]:
+        """Executa o adaptador com a API administrativa substituída."""
+        with patch(FABRICA, return_value=self.admin):
+            return ProvedorAutorizacaoKeycloak().consultar(PERFIL)
+
+    def test_retorna_pares_unicos_e_ordenados(self) -> None:
+        """Converte scopes sem consultar usuário ou avaliar um token UMA."""
+        self.admin.get_client_authz_permissions.return_value += [
+            {**self.permission, "name": "identidade:acesso:outro:10"},
+        ]
+        assert self.consultar() == [
+            {"modulo_id": 10, "acao": 1},
+            {"modulo_id": 10, "acao": 4},
+        ]
+        self.admin.get_users.assert_not_called()
+
+    def test_perfil_ausente_inativo_e_modulo_filho(self) -> None:
+        """Restringe o legado aos módulos raiz e ao perfil solicitado."""
+        self.resource["attributes"]["modulo_raiz"] = ["false"]
+        assert self.consultar() == []
+        self.admin.get_client_roles.return_value[0]["attributes"][
+            "identidade.ativo"
+        ] = ["false"]
+        assert self.consultar() == []
+        self.admin.get_client_roles.return_value = []
+        assert self.consultar() == []
+
+    def test_client_ausente_ambiguo_ou_nao_disponivel(self) -> None:
+        """Não interpreta configuração incompleta como ausência de acessos."""
+        for clients in [[], [self.client_kc, self.client_kc]]:
+            with self.subTest(clients=clients):
+                self.admin.get_clients.return_value = clients
+                with self.assertRaises(ProvedorIndisponivelError):
+                    self.consultar()
+        self.admin.get_clients.return_value = [self.client_kc]
+        for campo in ["enabled", "authorizationServicesEnabled"]:
+            with self.subTest(campo=campo):
+                self.client_kc[campo] = False
+                with self.assertRaises(ProvedorIndisponivelError):
+                    self.consultar()
+                self.client_kc[campo] = True
+        self.client_kc["attributes"]["identidade.authz.status"] = "carregando"
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_roles_ambiguas(self) -> None:
+        """Rejeita mais de uma role com o mesmo identificador original."""
+        self.admin.get_client_roles.return_value *= 2
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_politicas_nao_equivalentes_nao_concedem_acesso(self) -> None:
+        """Falha para negação, contexto adicional ou role diferente."""
+        casos = [
+            ("permission", "type", "resource"),
+            ("permission", "logic", "NEGATIVE"),
+            ("policy", "type", "aggregate"),
+            ("policy", "logic", "NEGATIVE"),
+            ("policy", "config", {"roles": '[{"id":"outra"}]'}),
+            ("policy", "config", {"roles": "invalido"}),
+        ]
+        for objeto, campo, valor in casos:
+            alvo = self.permission if objeto == "permission" else self.policy
+            original = deepcopy(alvo)
+            with self.subTest(objeto=objeto, campo=campo):
+                alvo[campo] = valor
+                with self.assertRaises(ProvedorIndisponivelError):
+                    self.consultar()
+            alvo.clear()
+            alvo.update(original)
+        associadas = self.admin.get_client_authz_permission_associated_policies
+        associadas.return_value *= 2
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_recursos_ou_scopes_incompativeis(self) -> None:
+        """Rejeita configuração inválida no provedor."""
+        self.admin.get_client_authz_policy_resources.return_value = []
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+        self.admin.get_client_authz_policy_resources.return_value = [
+            {"_id": "resource"}
+        ]
+        self.resource["attributes"]["coresso_sis_id"] = ["176"]
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+        self.resource["attributes"]["coresso_sis_id"] = ["1000"]
+        self.admin.get_client_authz_policy_scopes.return_value = []
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+        self.admin.get_client_authz_policy_scopes.return_value = [
+            {"name": "executar"}
+        ]
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_carga_alterada_durante_leitura(self) -> None:
+        """Rejeita uma consulta atravessada por uma nova sincronização."""
+        final = deepcopy(self.client_kc)
+        final["attributes"]["identidade.authz.versao"] = "nova"
+        self.admin.get_client.side_effect = [self.client_kc, final]
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_erro_administrativo_e_neutro(self) -> None:
+        """Encapsula falha do SDK no contrato do adaptador."""
+        with (
+            patch(FABRICA, side_effect=KeycloakError("interno")),
+            self.assertRaises(ProvedorIndisponivelError),
+        ):
+            ProvedorAutorizacaoKeycloak().consultar(PERFIL)
+
+    def test_atributos_e_fabrica(self) -> None:
+        """Suporta atributos opcionais e uma implementação configurável."""
+        assert _atributo({"attributes": None}, "campo") == ""
+        assert _atributo({"attributes": {"campo": []}}, "campo") == ""
+        assert isinstance(
+            obter_provedor_autorizacao(), ProvedorAutorizacaoKeycloak
+        )
+        with (
+            override_settings(PROVEDOR_AUTORIZACAO="nao.existe"),
+            self.assertRaises(ProvedorIndisponivelError),
+        ):
+            obter_provedor_autorizacao()

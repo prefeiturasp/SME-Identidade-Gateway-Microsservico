@@ -7,10 +7,8 @@ lido do Keycloak, nunca montado aqui — dois produtores de evento
 gerariam dois timestamps diferentes para a mesma atividade, e a
 deduplicação no destino teria de reconciliar formatos divergentes.
 
-O disparo é acessório ao fluxo que o usuário está esperando: falha de
-rede, timeout ou destino fora do ar são engolidos de propósito, no
-mesmo padrão de degradação graciosa já usado quando o token
-enriquecido não pode ser obtido.
+Falhas de comunicação com o destino da auditoria não interrompem a
+operação que disparou o aviso.
 """
 
 from __future__ import annotations

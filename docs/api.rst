@@ -47,6 +47,38 @@ Autenticação
 .. automodule:: apps.autenticacao.api.serializers
    :members:
 
+EOL Autenticação
+---------------------
+
+.. automodule:: apps.eol_autenticacao.api.views
+   :members:
+
+.. automodule:: apps.eol_autenticacao.services.consulta_usuario
+   :members:
+
+.. automodule:: apps.eol_autenticacao.services.autenticacao_sem_senha
+   :members:
+
+.. automodule:: apps.eol_autenticacao.services.recuperacao_senha
+   :members:
+
+Provedores de identidade
+------------------------------
+
+.. automodule:: apps.provedores.contratos
+   :members: ProvedorIdentidade
+
+.. autoclass:: apps.provedores.contratos.UsuarioIdentidade
+
+.. automodule:: apps.provedores.excecoes
+   :members:
+
+.. automodule:: apps.provedores.fabrica
+   :members:
+
+.. automodule:: apps.provedores.keycloak
+   :members:
+
 Gestão de Usuário
 ------------------
 
@@ -57,4 +89,16 @@ Gestão de Usuário
    :members:
 
 .. automodule:: apps.gestao_usuario.api.serializers
+   :members:
+
+EOL Autenticação SGP
+---------------------
+
+.. automodule:: apps.eol_autenticacao_sgp.api.views
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.api.serializers
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services
    :members:
