@@ -4,6 +4,41 @@
 
 Disponibilizar a recuperação de senha com o contrato da API EOL legada, utilizando o **MS-Token** para gerenciar as solicitações e enviar o e-mail, e o **Keycloak** para manter a credencial e o histórico de senhas.
 
+## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/{login}`
+
+```http
+GET /identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/1234567 HTTP/1.1
+X-API-Key: <chave-do-gateway>
+```
+
+O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espaços das extremidades e consulta o username exato no Keycloak, sem diferenciar maiúsculas de minúsculas.
+
+1. O Gateway consulta uma conta habilitada e obtém o UUID público do atributo `id_coresso`, propagado pelo ETL. Este atributo é utilizado no retorno como usuarioID.
+2. O Gateway consulta o nome no MS Professores pelo RF do cadastro, usando o login quando o RF estiver ausente. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
+3. Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema `1000` no MS Token. Uma projeção inexistente equivale à ausência de perfis.
+4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos no MS Professores usando o CPF do login com 11 dígitos, filtrando pelas funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` e `51`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
+
+O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. O campo `status` indica a situação da conta do CoreSSO. O código `1` indica conta ativa e `5` indica senha expirada, representada pela ação obrigatória `UPDATE_PASSWORD` no Keycloak.
+
+
+```json
+{
+  "usuarioId": "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca",
+  "status": 1,
+  "nome": "Maria Silva",
+  "codigoRf": "1234567"
+}
+```
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200` | Conta elegível com UUID do CoreSSO e situação `1` ou `5`. |
+| `400` | Login inválido. O corpo contém os erros do campo `login`. |
+| `401` | API Key ausente ou inválida (`detail`). Conta inexistente para login que não atende ao critério de externo retorna a string JSON `"Usuário ou senha incorretos."`. Conta desabilitada, candidato externo sem conta ou candidato externo sem perfil no SGP e sem contrato elegível retorna `"Usuário não encontrado."`. |
+| `502` | Falha de integração ou `id_coresso` ausente ou inválido. Retorna a mensagem genérica do legado como string JSON. |
+| `504` | Tempo de espera excedido na chamada HTTP ao MS Token ou ao MS Professores. Retorna a mensagem genérica do legado como string JSON. |
+
+
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario`
 
 ```http

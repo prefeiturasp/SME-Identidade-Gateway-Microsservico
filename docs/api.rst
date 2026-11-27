@@ -35,9 +35,6 @@ Autenticação
 .. automodule:: apps.autenticacao.keycloak_admin
    :members:
 
-.. automodule:: apps.autenticacao.services
-   :members:
-
 .. automodule:: apps.autenticacao.gatilho_auditoria
    :members:
 
@@ -54,6 +51,12 @@ EOL Autenticação
 ---------------------
 
 .. automodule:: apps.eol_autenticacao.api.views
+   :members:
+
+.. automodule:: apps.eol_autenticacao.services.consulta_usuario
+   :members:
+
+.. automodule:: apps.eol_autenticacao.services.autenticacao_sem_senha
    :members:
 
 .. automodule:: apps.eol_autenticacao.services.recuperacao_senha

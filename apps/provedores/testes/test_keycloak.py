@@ -11,7 +11,9 @@ from keycloak.exceptions import (
     KeycloakPutError,
 )
 
+from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
+    AlteracaoNomeRejeitadaError,
     AlteracaoSenhaRejeitadaError,
     ContaNaoEncontradaError,
     PoliticaSenhaIncompativelError,
@@ -21,6 +23,8 @@ from apps.provedores.excecoes import (
 )
 from apps.provedores.fabrica import obter_provedor_identidade
 from apps.provedores.keycloak import ProvedorKeycloak
+
+_ID_CORESSO = "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"
 
 
 @pytest.fixture
@@ -67,6 +71,37 @@ def test_conta_normalizada_sem_campos_do_sdk(admin: MagicMock) -> None:
 
 
 @pytest.mark.parametrize(
+    ("atributo", "id_coresso"),
+    [
+        ([_ID_CORESSO], _ID_CORESSO),
+        (_ID_CORESSO, _ID_CORESSO),
+        ([], None),
+    ],
+)
+def test_normaliza_id_coresso(
+    admin: MagicMock, atributo: list[str] | str, id_coresso: str | None
+) -> None:
+    """Lê o identificador do CoreSSO sem substituir o ID do provedor."""
+    admin.get_users.return_value = [
+        {
+            "id": "conta-1",
+            "username": "LOGIN",
+            "enabled": True,
+            "attributes": {"id_coresso": atributo},
+        }
+    ]
+
+    conta = ProvedorKeycloak().buscar_usuario_compatibilidade("login")
+
+    assert isinstance(conta, UsuarioIdentidadeCompatibilidade)
+    assert conta.id == "conta-1"
+    assert conta.id_coresso == id_coresso
+    admin.get_users.assert_called_once_with(
+        query={"username": "login", "exact": True}
+    )
+
+
+@pytest.mark.parametrize(
     ("status", "esperado"),
     [(404, ContaNaoEncontradaError), (503, ProvedorIndisponivelError)],
 )
@@ -107,6 +142,51 @@ def test_timeout_nao_e_tratado_como_rejeicao(admin: MagicMock) -> None:
     admin.set_user_password.side_effect = KeycloakConnectionError("timeout")
     with pytest.raises(ProvedorIndisponivelError):
         ProvedorKeycloak().alterar_senha("conta-1", "NovaSenha123")
+
+
+@pytest.mark.parametrize(
+    ("nome", "primeiro_nome", "sobrenomes"),
+    [
+        ("  João\tPedro  da Silva  ", "João", "Pedro da Silva"),
+        ("Madonna", "Madonna", ""),
+    ],
+)
+def test_altera_nome_no_keycloak(
+    admin: MagicMock, nome: str, primeiro_nome: str, sobrenomes: str
+) -> None:
+    """Envia apenas os campos de nome da conta ao Keycloak."""
+    ProvedorKeycloak().alterar_nome("conta-1", nome)
+
+    admin.update_user.assert_called_once_with(
+        user_id="conta-1",
+        payload={"firstName": primeiro_nome, "lastName": sobrenomes},
+    )
+
+
+def test_rejeita_nome_vazio_antes_da_atualizacao(admin: MagicMock) -> None:
+    """Rejeita um nome sem caracteres antes de acessar o provedor."""
+    with pytest.raises(AlteracaoNomeRejeitadaError):
+        ProvedorKeycloak().alterar_nome("conta-1", " \t ")
+
+    admin.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("erro", "esperado"),
+    [
+        (KeycloakPutError(response_code=400), AlteracaoNomeRejeitadaError),
+        (KeycloakPutError(response_code=503), ProvedorIndisponivelError),
+        (KeycloakConnectionError("timeout"), ProvedorIndisponivelError),
+    ],
+)
+def test_traduz_falhas_ao_alterar_nome(
+    admin: MagicMock, erro: Exception, esperado: type[Exception]
+) -> None:
+    """Distingue recusa do nome de falhas técnicas."""
+    admin.update_user.side_effect = erro
+
+    with pytest.raises(esperado):
+        ProvedorKeycloak().alterar_nome("conta-1", "João da Silva")
 
 
 @pytest.mark.parametrize("politica", ["", "passwordHistory(4)"])

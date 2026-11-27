@@ -8,7 +8,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     extend_schema,
 )
-from rest_framework import serializers
+from rest_framework import serializers, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -18,9 +18,12 @@ from rest_framework.views import APIView
 from apps.autenticacao.api_key import AutenticacaoApiKey
 from apps.eol_autenticacao.api.serializers import (
     AutenticacaoExternaRequestSerializer,
+    AutenticarSemSenhaResponseSerializer,
     RetornoUsuarioExternoSerializer,
     TextoSemValorInicial,
+    ValidarLoginRequestSerializer,
 )
+from apps.eol_autenticacao.services import autenticacao_sem_senha
 from apps.eol_autenticacao.services.autenticao_externa import (
     CodigoSistemaInvalidoError,
     CredenciaisExternasInvalidasError,
@@ -283,3 +286,94 @@ class AutenticacaoExternaView(APIView):
 
         serializer = RetornoUsuarioExternoSerializer(dados)
         return Response(serializer.data, status=200)
+
+
+
+class AutenticacaoSemSenhaView(APIView):
+    """Disponibiliza os dados da conta elegível à autenticação sem senha."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    _FALHA_TECNICA = (
+        "Houve um comportamento inesperado do sistema. "
+        "Por favor, contate a SME."
+    )
+    _ERROS = {
+        "credenciais_invalidas": (
+            status.HTTP_401_UNAUTHORIZED,
+            "Usuário ou senha incorretos.",
+        ),
+        "usuario_nao_encontrado": (
+            status.HTTP_401_UNAUTHORIZED,
+            "Usuário não encontrado.",
+        ),
+        "integracao": (
+            status.HTTP_502_BAD_GATEWAY,
+            _FALHA_TECNICA,
+        ),
+        "timeout": (
+            status.HTTP_504_GATEWAY_TIMEOUT,
+            _FALHA_TECNICA,
+        ),
+    }
+
+    @extend_schema(
+        summary="Consultar dados para autenticação sem senha",
+        description=(
+            "Retorna os dados da conta elegível e atualiza seu nome cadastral "
+            "quando o EOL tem um nome diferente."
+        ),
+        parameters=[
+            OpenApiParameter(
+                name="login",
+                type={"type": "string", "maxLength": 20},
+                location=OpenApiParameter.PATH,
+                description="Login cadastrado no Keycloak (RF ou CPF).",
+            ),
+        ],
+        responses={
+            200: AutenticarSemSenhaResponseSerializer,
+            400: OpenApiResponse(
+                OpenApiTypes.OBJECT, description="Login inválido."
+            ),
+            401: OpenApiResponse(
+                {
+                    "oneOf": [
+                        {"type": "string"},
+                        {
+                            "type": "object",
+                            "properties": {"detail": {"type": "string"}},
+                            "required": ["detail"],
+                        },
+                    ]
+                },
+                description=(
+                    "API Key ausente ou inválida (detail). "
+                    "Conta ausente, desabilitada ou sem vínculo elegível "
+                    "(mensagem legada em string JSON)."
+                ),
+            ),
+            502: OpenApiResponse(
+                OpenApiTypes.STR,
+                description="Falha de integração ou id_coresso inválido.",
+            ),
+            504: OpenApiResponse(
+                OpenApiTypes.STR,
+                description="Tempo de espera do microsserviço excedido.",
+            ),
+        },
+        tags=["EOL Autenticação"],
+    )
+    def get(self, request: Request, login: str) -> Response:
+        """Valida o login da rota e retorna o resultado da consulta."""
+        entrada = ValidarLoginRequestSerializer(data={"login": login})
+        entrada.is_valid(raise_exception=True)
+        try:
+            dados = autenticacao_sem_senha.autenticar(
+                entrada.validated_data["login"]
+            )
+        except autenticacao_sem_senha.AutenticacaoSemSenhaError as erro:
+            status_http, mensagem = self._ERROS[erro.motivo]
+            return Response(mensagem, status=status_http)
+        return Response(AutenticarSemSenhaResponseSerializer(dados).data)

@@ -13,6 +13,7 @@ DomainName = Literal[
     "token",
     "auditoria",
     "abrangencia",
+    "professores",
 ]
 
 _CLIENTS: dict[DomainName, ServiceClient] = {}
@@ -54,5 +55,11 @@ def _client_factories() -> dict[DomainName, Callable[[], ServiceClient]]:
             dominio="abrangencia",
             api_key=settings.API_KEY_ABRANGENCIA_MS,
             api_key_header="X-API-Key",
+        ),
+        "professores": lambda: ServiceClient(
+            base_url=settings.PROFESSORES_MS_URL,
+            dominio="professores",
+            api_key=settings.API_KEY_PROFESSORES_MS,
+            api_key_header=settings.API_KEY_PROFESSORES_MS_HEADER,
         ),
     }

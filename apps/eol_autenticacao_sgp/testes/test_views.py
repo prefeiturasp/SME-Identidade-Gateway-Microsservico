@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
 
 _EMAIL = "Email+SGP@Example.com"
-_OBTER_ADMIN = "apps.autenticacao.keycloak_admin.obter_admin_keycloak"
+_OBTER_ADMIN = "apps.provedores.keycloak.obter_admin_keycloak"
 
 _SERVICO = "apps.eol_autenticacao_sgp.api.views.ServicoDadosUsuario"
 _NOME_ROTA = "eol-autenticacao-sgp-dados-usuario"
@@ -337,6 +337,48 @@ class TestValidarEmailExistenteView:
             "erro": "Provedor de identidade indisponível."
         }
         assert "detalhe interno" not in resposta.content.decode()
+
+    @patch(_OBTER_ADMIN)
+    @patch("apps.provedores.fabrica.import_string")
+    def test_utiliza_provedor_definido_nas_configuracoes(
+        self,
+        importar: MagicMock,
+        obter_admin: MagicMock,
+        cliente: APIClient,
+        settings: Any,
+    ) -> None:
+        """Consulta o adaptador configurado sem instanciar o Keycloak."""
+        settings.PROVEDOR_IDENTIDADE = "provedor_alternativo.Provedor"
+        provedor = importar.return_value.return_value
+        provedor.obter_id_por_login.return_value = "conta-atual"
+        provedor.listar_ids_por_email.return_value = ["outra-conta"]
+
+        resposta = cliente.get(_url_validar_email_existente_sgp())
+
+        assert resposta.status_code == 200
+        assert resposta.json() is True
+        importar.assert_called_once_with(settings.PROVEDOR_IDENTIDADE)
+        provedor.obter_id_por_login.assert_called_once_with("1234567")
+        provedor.listar_ids_por_email.assert_called_once_with(_EMAIL)
+        obter_admin.assert_not_called()
+
+    @patch(_OBTER_ADMIN)
+    def test_configuracao_invalida_retorna_502_com_erro_generico(
+        self,
+        obter_admin: MagicMock,
+        cliente: APIClient,
+        settings: Any,
+    ) -> None:
+        """Converte falhas ao carregar o adaptador para o contrato HTTP."""
+        settings.PROVEDOR_IDENTIDADE = "adaptador_inexistente.Provedor"
+
+        resposta = cliente.get(_url_validar_email_existente_sgp())
+
+        assert resposta.status_code == 502
+        assert resposta.json() == {
+            "erro": "Provedor de identidade indisponível."
+        }
+        obter_admin.assert_not_called()
 
     @pytest.mark.parametrize(
         "headers",

@@ -5,6 +5,15 @@ class ProvedorIndisponivelError(Exception):
     """Não foi possível concluir ou confirmar a operação no provedor."""
 
 
+class ConsultaUsuariosIndisponivelError(Exception):
+    """Não foi possível consultar o provedor de identidade."""
+
+    def __init__(
+        self, message: str = "Provedor de identidade indisponível."
+    ) -> None:
+        super().__init__(message)
+
+
 class ContaNaoEncontradaError(Exception):
     """A conta consultada não existe no contexto de identidade."""
 
@@ -23,3 +32,7 @@ class SenhaNoHistoricoError(AlteracaoSenhaRejeitadaError):
 
 class SenhaForaPoliticaError(AlteracaoSenhaRejeitadaError):
     """A senha foi rejeitada pela política de credenciais do provedor."""
+
+
+class AlteracaoNomeRejeitadaError(Exception):
+    """O novo nome é inválido ou foi recusado pelo provedor."""
