@@ -20,7 +20,6 @@ _KEYCLOAK_ADMIN_CREDENCIAIS = (
 )
 _KEYCLOAK_ADMIN_GATILHO = "apps.autenticacao.gatilho_auditoria.keycloak_admin"
 
-_TOKEN_MS_CLIENT = "apps.autenticacao.api.views._client"
 _AUDIT_MS_CLIENT = "apps.autenticacao.gatilho_auditoria._client"
 
 
@@ -39,13 +38,6 @@ def _cliente_audit_indisponivel() -> MagicMock:
     """Cliente do Audit-MS que sempre falha por indisponibilidade."""
     cliente = MagicMock()
     cliente.post.side_effect = httpx.ConnectError("audit-ms fora do ar")
-    return cliente
-
-
-def _cliente_token_ms_indisponivel() -> MagicMock:
-    """Cliente do Token-MS que falha — isola o efeito do gatilho."""
-    cliente = MagicMock()
-    cliente.post.side_effect = httpx.ConnectError("token-ms fora do ar")
     return cliente
 
 
@@ -85,12 +77,10 @@ class TestResilienciaAoGatilhoDeAuditoria:
             "expires_in": 300,
         }
 
-        cliente_token = _cliente_token_ms_indisponivel()
         cliente_audit = _cliente_audit_indisponivel()
 
         with (
             patch(_KEYCLOAK_ADMIN_VIEWS) as mock_keycloak,
-            patch(_TOKEN_MS_CLIENT, cliente_token),
             patch(_AUDIT_MS_CLIENT, cliente_audit),
         ):
             mock_keycloak.autenticar.return_value = resultado
@@ -133,8 +123,6 @@ class TestResilienciaAoGatilhoDeAuditoria:
             "expires_in": 300,
         }
 
-        cliente_token = _cliente_token_ms_indisponivel()
-
         cliente_audit = MagicMock()
         cliente_audit.post.return_value = httpx.Response(
             status.HTTP_202_ACCEPTED,
@@ -146,7 +134,6 @@ class TestResilienciaAoGatilhoDeAuditoria:
 
         with (
             patch(_KEYCLOAK_ADMIN_VIEWS) as mock_keycloak,
-            patch(_TOKEN_MS_CLIENT, cliente_token),
             patch(_AUDIT_MS_CLIENT, cliente_audit),
         ):
             mock_keycloak.autenticar.return_value = resultado

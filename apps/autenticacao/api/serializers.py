@@ -74,24 +74,7 @@ class ModuloPermissaoSerializer(serializers.Serializer):
 
 
 class LoginResponseSerializer(serializers.Serializer):
-    """Resultado completo da autenticação de um usuário.
-
-    Equivale ao retorno da Etapa 1 do fluxo legado
-    (``usuarioId``, ``status``, ``nome``, ``codigoRf``), mas
-    autenticado de verdade contra o Keycloak (grant type
-    ``password``, via ``KeycloakOpenID``) e já enriquecido numa única
-    resposta: além dos tokens OIDC brutos do Keycloak, inclui o
-    ``token_enriquecido`` (composto pelo Gateway a partir das claims
-    do Keycloak + projeção do Token-MS — ver
-    ``apps.autenticacao.token_enriquecido``), sem exigir uma segunda
-    chamada a ``DadosAcessoView``.
-
-    ``perfis``/``permissoes`` não são repetidos soltos aqui — já vêm
-    embutidos nas claims do ``token_enriquecido``; quem precisar
-    desses dados sem decodificar o JWT deve consultar
-    ``GET /usuarios/{login}/perfis/`` ou
-    ``GET /usuarios/{login}/perfis/{perfil}/acesso/``.
-    """
+    """Identidade autenticada e tokens OIDC do provedor de autenticação."""
 
     kc_user_id = serializers.CharField()
     username = serializers.CharField()
@@ -110,15 +93,6 @@ class LoginResponseSerializer(serializers.Serializer):
     access_token = serializers.CharField()
     refresh_token = serializers.CharField()
     expires_in = serializers.IntegerField(allow_null=True, required=False)
-    token_enriquecido = serializers.CharField(
-        help_text=(
-            "JWT próprio do Gateway (auth-gateway-ms), assinado com"
-            " chave própria — não é o access_token OIDC do Keycloak."
-            " Usado para compatibilidade com sistemas legados. Inclui"
-            " perfis/permissoes nas claims — decodificar para lê-los."
-        )
-    )
-    data_expiracao_token_enriquecido = serializers.DateTimeField()
 
 
 class PerfisPorLoginResponseSerializer(serializers.Serializer):
@@ -174,7 +148,7 @@ class ValidarTokenRequestSerializer(serializers.Serializer):
     """
 
     token = serializers.CharField(
-        help_text="Token enriquecido (``token_enriquecido`` do login)."
+        help_text="Token enriquecido obtido na consulta de acesso por perfil."
     )
 
 

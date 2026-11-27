@@ -161,152 +161,39 @@ class TestAutenticacaoEndpoints:
 
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
-    def test_login_com_sucesso_retorna_token_enriquecido(
-        self,
-    ) -> None:
-        """Deve autenticar e retornar token enriquecido."""
+    def test_login_retorna_tokens_oidc_sem_consultar_ms_token(self) -> None:
+        """Deve devolver os tokens do Keycloak sem consultar o MS-Token."""
         resultado = {
             "autenticado": True,
             **_CONTA_KEYCLOAK,
-            "roles": {
-                "realm_access": {
-                    "roles": ["default-roles-cotic"],
-                }
-            },
+            "roles": {"realm_access": {"roles": ["default-roles-cotic"]}},
             "access_token": "token-jwt",
             "refresh_token": "refresh-jwt",
             "expires_in": 300,
         }
 
-        resposta_token = _resposta_token_enriquecido(
-            {
-                "token": "jwt-enriquecido",
-                "data_expiracao": "2026-07-24T20:00:00Z",
-            }
-        )
-
-        cliente = _mock_cliente(resposta_token)
-
         with (
-            patch(_KEYCLOAK_ADMIN) as mock_keycloak_admin,
-            patch(_TOKEN_MS_CLIENT, cliente),
+            patch(_KEYCLOAK_ADMIN) as admin,
+            patch(_TOKEN_MS_CLIENT) as cliente_token,
         ):
-            mock_keycloak_admin.autenticar.return_value = resultado.copy()
-
-            response = APIClient().post(
+            admin.autenticar.return_value = resultado
+            resposta = APIClient().post(
                 reverse("login"),
-                data={
-                    "login": "1234567",
-                    "senha": "x",
-                },
+                data={"login": "1234567", "senha": "x"},
                 format="json",
                 HTTP_X_API_KEY="chave-secreta",
             )
 
-        assert response.status_code == status.HTTP_200_OK
-
-        corpo = response.json()
-
-        assert corpo["kc_user_id"] == _CONTA_KEYCLOAK["kc_user_id"]
-        assert corpo["access_token"] == "token-jwt"
-        assert corpo["token_enriquecido"] == "jwt-enriquecido"
-        assert corpo["data_expiracao_token_enriquecido"] is not None
-
-        mock_keycloak_admin.autenticar.assert_called_once_with(
-            "1234567",
-            "x",
-        )
-
-        cliente.post.assert_called_once_with(
-            ("/api/v1/token/enriquecido/" f"{_CONTA_KEYCLOAK['kc_user_id']}/"),
-            payload={
-                **resultado,
-                "perfil": None,
-            },
-        )
-
-    def test_login_com_token_ms_indisponivel_nao_falha(
-        self,
-    ) -> None:
-        """Login deve continuar mesmo sem Token-MS."""
-        resultado = {
-            "autenticado": True,
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.json() == {
             **_CONTA_KEYCLOAK,
-            "roles": {},
+            "roles": resultado["roles"],
             "access_token": "token-jwt",
             "refresh_token": "refresh-jwt",
             "expires_in": 300,
         }
-
-        cliente = MagicMock()
-        cliente.post.side_effect = httpx.ConnectError("recusado")
-
-        with (
-            patch(_KEYCLOAK_ADMIN) as mock_keycloak_admin,
-            patch(_TOKEN_MS_CLIENT, cliente),
-        ):
-            mock_keycloak_admin.autenticar.return_value = resultado.copy()
-
-            response = APIClient().post(
-                reverse("login"),
-                data={
-                    "login": "1234567",
-                    "senha": "x",
-                },
-                format="json",
-                HTTP_X_API_KEY="chave-secreta",
-            )
-
-        assert response.status_code == status.HTTP_200_OK
-
-        corpo = response.json()
-
-        assert corpo["token_enriquecido"] is None
-        assert corpo["data_expiracao_token_enriquecido"] is None
-
-        cliente.post.assert_called_once()
-
-    def test_login_com_token_ms_erro_nao_falha(
-        self,
-    ) -> None:
-        """Login deve continuar quando Token-MS retorna erro."""
-        resultado = {
-            "autenticado": True,
-            **_CONTA_KEYCLOAK,
-            "roles": {},
-            "access_token": "token-jwt",
-            "refresh_token": "refresh-jwt",
-            "expires_in": 300,
-        }
-
-        resposta = _resposta_token_enriquecido(
-            {"erro": "falha interna"},
-            status_code=500,
-        )
-
-        cliente = _mock_cliente(resposta)
-
-        with (
-            patch(_KEYCLOAK_ADMIN) as mock_keycloak_admin,
-            patch(_TOKEN_MS_CLIENT, cliente),
-        ):
-            mock_keycloak_admin.autenticar.return_value = resultado.copy()
-
-            response = APIClient().post(
-                reverse("login"),
-                data={
-                    "login": "1234567",
-                    "senha": "x",
-                },
-                format="json",
-                HTTP_X_API_KEY="chave-secreta",
-            )
-
-        assert response.status_code == status.HTTP_200_OK
-
-        corpo = response.json()
-
-        assert corpo["token_enriquecido"] is None
+        admin.autenticar.assert_called_once_with("1234567", "x")
+        assert not cliente_token.mock_calls
 
     def test_login_com_senha_invalida_retorna_401(
         self,
