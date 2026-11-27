@@ -13,9 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
-from apps.autenticacao.keycloak_admin import ConsultaUsuariosKeycloak
-from apps.autenticacao.services import (
-    ConsultaUsuariosIndisponivelError,
+from apps.eol_autenticacao.services.consulta_usuario import (
     UsuarioNaoEncontradoError,
     existe_email_em_outro_usuario,
 )
@@ -27,6 +25,7 @@ from apps.eol_autenticacao_sgp.api.serializers import (
 from apps.eol_autenticacao_sgp.services import (
     ServicoDadosUsuario,
 )
+from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +156,6 @@ class ValidarEmailExistenteView(APIView):
             email_existe = existe_email_em_outro_usuario(
                 login=entrada.validated_data["login"],
                 email=entrada.validated_data["email"],
-                usuarios=ConsultaUsuariosKeycloak(),
             )
         except UsuarioNaoEncontradoError as exc:
             return Response({"erro": str(exc)}, status=404)
