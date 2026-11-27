@@ -5,6 +5,10 @@ from typing import Literal
 from uuid import UUID
 
 from apps.eol_autenticacao.services import clientes
+from apps.provedores.contratos import (
+    ProvedorIdentidade,
+    UsuarioIdentidadeCompatibilidade,
+)
 from apps.provedores.excecoes import (
     AlteracaoNomeRejeitadaError,
     ProvedorIndisponivelError,
@@ -37,6 +41,33 @@ class DadosAutenticacaoSemSenha:
     status: int
 
 
+def _buscar_conta_ativa(
+    provedor: ProvedorIdentidade, login: str, *, candidato_externo: bool
+) -> UsuarioIdentidadeCompatibilidade:
+    """Busca a conta e aplica os motivos de falha do fluxo legado."""
+    conta = provedor.buscar_usuario_compatibilidade(login)
+    if conta is None:
+        raise AutenticacaoSemSenhaError(
+            "usuario_nao_encontrado"
+            if candidato_externo
+            else "credenciais_invalidas"
+        )
+    if not conta.ativo:
+        raise AutenticacaoSemSenhaError("usuario_nao_encontrado")
+    return conta
+
+
+def _obter_id_coresso(conta: UsuarioIdentidadeCompatibilidade) -> UUID:
+    """Valida os identificadores da conta e retorna o UUID do CoreSSO."""
+    try:
+        id_coresso = UUID((conta.id_coresso or "").strip())
+    except ValueError as erro:
+        raise AutenticacaoSemSenhaError("integracao") from erro
+    if not id_coresso.int or not conta.id:
+        raise AutenticacaoSemSenhaError("integracao")
+    return id_coresso
+
+
 def autenticar(login: str) -> DadosAutenticacaoSemSenha:
     """Consulta a conta, sincroniza o nome e verifica o vínculo externo.
 
@@ -51,39 +82,24 @@ def autenticar(login: str) -> DadosAutenticacaoSemSenha:
             uma falha de integração.
     """
     try:
-        #Login de um usuário externo, segundo Legado
+        # Para o legado, um login decimal mais longo que o RF é externo.
         candidato_externo = len(login) > _TAMANHO_RF and login.isdecimal()
         provedor = obter_provedor_identidade()
-        conta = provedor.buscar_usuario_compatibilidade(login)
-        if conta is None:
-            raise AutenticacaoSemSenhaError(
-                "usuario_nao_encontrado"
-                if candidato_externo
-                else "credenciais_invalidas"
-            )
-        if not conta.ativo:
-            raise AutenticacaoSemSenhaError("usuario_nao_encontrado")
+        conta = _buscar_conta_ativa(
+            provedor, login, candidato_externo=candidato_externo
+        )
+        id_coresso = _obter_id_coresso(conta)
 
-        try:
-            id_coresso = UUID((conta.id_coresso or "").strip())
-        except ValueError as erro:
-            raise AutenticacaoSemSenhaError("integracao") from erro
-        if not id_coresso.int or not conta.id:
-            raise AutenticacaoSemSenhaError("integracao")
-        #Regra do Legado considera login como rf quando rf vazio
+        # O legado usa o login como RF quando o cadastro não tem RF.
         codigo_rf = (conta.rf or "").strip() or login
         nome_eol = clientes.obter_nome_eol(
             login if candidato_externo else codigo_rf,
             candidato_externo=candidato_externo,
         )
         nome_eol = " ".join((nome_eol or "").split())
-        #Compara os nomes e se diferentes, persiste o valor do EOl
-        #no provedor
         if nome_eol and nome_eol != " ".join(conta.nome.split()):
             provedor.alterar_nome(conta.id, nome_eol)
-        #Login de um usuário externo segundo Legado,
-        #confirma a existência de perfis do Novo SGP
-        #E Contratos Ativos associados
+
         if (
             candidato_externo
             and not clientes.possui_perfil_no_sistema(conta.id, _SISTEMA_SGP)
