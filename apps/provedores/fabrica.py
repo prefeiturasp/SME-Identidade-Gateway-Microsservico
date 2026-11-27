@@ -5,8 +5,18 @@ from typing import cast
 from django.conf import settings
 from django.utils.module_loading import import_string
 
-from apps.provedores.contratos import ProvedorIdentidade
+from apps.provedores.contratos import ProvedorAutorizacao, ProvedorIdentidade
 from apps.provedores.excecoes import ProvedorIndisponivelError
+
+
+def obter_provedor_autorizacao() -> ProvedorAutorizacao:
+    """Cria o adaptador de autorização configurado no Gateway."""
+    try:
+        return cast(
+            ProvedorAutorizacao, import_string(settings.PROVEDOR_AUTORIZACAO)()
+        )
+    except (ImportError, TypeError) as erro:
+        raise ProvedorIndisponivelError from erro
 
 
 def obter_provedor_identidade() -> ProvedorIdentidade:

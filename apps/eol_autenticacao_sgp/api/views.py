@@ -1,4 +1,5 @@
 """Views dos endpoints legados de autenticação do SGP."""
+
 import logging
 
 from drf_spectacular.utils import (
@@ -18,12 +19,15 @@ from apps.eol_autenticacao.services.consulta_usuario import (
     existe_email_em_outro_usuario,
 )
 from apps.eol_autenticacao_sgp.api.serializers import (
+    ConsultaPermissoesPerfilRequestSerializer,
     DadosUsuarioSerializer,
     ErroConsultaUsuariosSerializer,
     ValidarEmailExistenteRequestSerializer,
 )
 from apps.eol_autenticacao_sgp.services import (
+    ConsultaPermissoesPerfilError,
     ServicoDadosUsuario,
+    ServicoPermissoesPerfil,
 )
 from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
 
@@ -38,6 +42,51 @@ _ERRO_GERAL = (
     "Houve um comportamento inesperado do sistema. "
     "Por favor, contate a SME."
 )
+
+
+class PermissoesPerfilView(APIView):
+    """Disponibiliza os códigos de permissão de um perfil SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Autenticação SGP"],
+        summary="Consultar permissões de um perfil",
+        description="Retorna os códigos de permissão associados ao perfil.",
+        parameters=[OpenApiParameter("perfil", OpenApiTypes.UUID, "path")],
+        responses={
+            200: {"type": "array", "items": {"type": "integer"}},
+            204: OpenApiResponse(description="Perfil sem permissões."),
+            400: OpenApiResponse(description="Perfil inválido."),
+            401: OpenApiResponse(description="API Key ausente ou inválida."),
+            502: OpenApiResponse(
+                description="Falha na consulta de permissões."
+            ),
+            504: OpenApiResponse(description="Tempo de espera excedido."),
+        },
+    )
+    def get(self, request: Request, perfil: str) -> Response:
+        """Valida o perfil e consulta seus códigos de permissão.
+
+        Args:
+            request: Requisição HTTP recebida.
+            perfil: GUID original do perfil no legado.
+
+        Returns:
+            Lista de inteiros, 204 quando vazia ou erro da consulta.
+        """
+        entrada = ConsultaPermissoesPerfilRequestSerializer(
+            data={"perfil": perfil}
+        )
+        entrada.is_valid(raise_exception=True)
+        try:
+            permissoes = ServicoPermissoesPerfil().carregar(
+                entrada.validated_data["perfil"]
+            )
+        except ConsultaPermissoesPerfilError as erro:
+            return Response({"erro": str(erro)}, status=erro.status)
+        return Response(permissoes) if permissoes else Response(status=204)
 
 
 class DadosUsuarioView(APIView):
@@ -94,6 +143,7 @@ class ValidarEmailExistenteView(APIView):
 
     authentication_classes = [AutenticacaoApiKey]
     permission_classes = [IsAuthenticated]
+
     @extend_schema(
         operation_id="sgp_validar_email_existente",
         parameters=[

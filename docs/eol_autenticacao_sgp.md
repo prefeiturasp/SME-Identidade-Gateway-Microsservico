@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Disponibilizar temporariamente a consulta de dados de usuário com o contrato da API EOL legada, utilizando o **Keycloak** como fonte cadastral e o **MS-Abrangência** para a consulta alternativa da DRE vigente.
+Disponibilizar os endpoints de autenticação SGP preservando os contratos da API EOL legada.
 
 ## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao-sgp/{login}/dados/`
 
@@ -101,3 +101,58 @@ A resposta de sucesso é um booleano JSON, sem objeto envolvente.
 
 Uma falha de consulta não é convertida em `false`: esse valor representa uma
 consulta concluída sem outra conta associada ao e-mail.
+
+## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao-sgp/CarregarPermissoesPorPerfil/{perfil}`
+
+```http
+GET /identidade-gateway/api/v1/eol-autenticacao-sgp/CarregarPermissoesPorPerfil/aaaaaaaa-0000-0000-0000-000000000001 HTTP/1.1
+X-API-Key: <chave-do-gateway>
+```
+
+O parâmetro `perfil` é o GUID original do grupo no CoreSSO. A consulta
+retorna os códigos de permissão do SGP, sem exigir login ou token de usuário.
+A rota utiliza a mesma API Key dos demais endpoints do Gateway.
+
+### Fluxo da consulta de permissões
+
+1. Validar o GUID do perfil.
+2. Consultar no Keycloak os módulos e as ações concedidas à role do perfil.
+3. Traduzir esses acessos para os códigos legados pelo catálogo do MS-Token.
+4. Retornar a lista de códigos ou `204` quando não houver permissões.
+
+Os códigos correspondem aos IDs de `public.modulos`, no EOL DB APOIO.
+O ETL provisiona as concessões do CoreSSO na autorização nativa do Keycloak:
+módulos como resources, ações como scopes e perfis como client roles,
+associadas por policies e permissions. O sistema 1000 identifica o SGP.
+As concessões respeitam a visão do grupo e seu estado ativo. Para este
+contrato, o Gateway considera somente módulos sem pai.
+
+A consulta administrativa lê as concessões do perfil solicitado, sem avaliar
+ou combinar as roles de uma conta. O MS-Token mantém somente o catálogo
+de códigos do EOL DB APOIO, sem acesso ao Keycloak.
+
+Durante uma carga incompleta, a consulta retorna `502`. O adaptador também
+rejeita concessões com políticas adicionais ou contextuais, que não podem
+ser traduzidas diretamente para esse contrato. A implementação utiliza as
+APIs nativas do Keycloak, sem extensão.
+
+### Respostas da consulta de permissões
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200` | Lista JSON de códigos inteiros, sem envelope. |
+| `204` | Perfil não carregado ou sem permissões; resposta sem corpo. |
+| `400` | GUID inválido. |
+| `401` | API Key ausente ou inválida. |
+| `502` | Falha na consulta, carga incompleta ou configuração incompatível. |
+| `504` | Tempo de espera excedido. |
+
+Exemplo de sucesso:
+
+```json
+[101, 104, 112]
+```
+
+Uma falha técnica é retornada como erro, preservando a distinção entre
+indisponibilidade e perfil sem permissões. A adaptação do caminho legado
+`/api/AutenticacaoSgp/CarregarPermissoesPorPerfil/{perfil}` fica no Ingress/proxy.

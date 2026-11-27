@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from uuid import UUID
 from typing import Any, Protocol
 
 
@@ -27,6 +28,15 @@ class UsuarioIdentidade:
     rf: str | None = None
     cpf: str | None = None
 
+
+class ProvedorAutorizacao(Protocol):
+    """Consulta de concessões por perfil independente do fornecedor."""
+
+    def consultar(
+        self, perfil: UUID, sistema: int = 1000
+    ) -> list[dict[str, int]]:
+        """Retorna pares normalizados de módulo e ação do perfil."""
+        ...
 
 @dataclass(frozen=True, slots=True)
 class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):

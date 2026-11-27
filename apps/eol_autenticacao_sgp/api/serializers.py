@@ -3,6 +3,12 @@
 from rest_framework import serializers
 
 
+class ConsultaPermissoesPerfilRequestSerializer(serializers.Serializer):
+    """Valida o GUID do perfil utilizado na consulta de permissões."""
+
+    perfil = serializers.UUIDField()
+
+
 class ValidarEmailExistenteRequestSerializer(serializers.Serializer):
     """Valida os parâmetros de caminho da consulta de e-mail."""
 
@@ -16,6 +22,7 @@ class ErroConsultaUsuariosSerializer(serializers.Serializer):
     """Erro de identificação do usuário ou de consulta ao provedor."""
 
     erro = serializers.CharField()
+
 
 class DadosUsuarioSerializer(serializers.Serializer):
     """Serializa os dados cadastrais de um usuário."""
