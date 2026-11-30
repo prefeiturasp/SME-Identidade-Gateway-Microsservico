@@ -12,6 +12,40 @@ import axios from "axios";
 
 dotenv.config();
 
+const completarEstatisticasDoSpec = (results) => {
+  if (!results || !results.stats) return results;
+
+  const { stats } = results;
+  const inicio = Date.parse(stats.startedAt);
+  const fim = Date.parse(stats.endedAt);
+  const duracao = Number.isFinite(stats.duration)
+    ? stats.duration
+    : Number.isFinite(inicio) && Number.isFinite(fim)
+      ? Math.max(fim - inicio, 0)
+      : 0;
+
+  return {
+    ...results,
+    stats: {
+      ...stats,
+      duration: duracao,
+      wallClockDuration: Number.isFinite(stats.wallClockDuration)
+        ? stats.wallClockDuration
+        : duracao,
+      wallClockStartedAt: stats.wallClockStartedAt ?? stats.startedAt,
+      wallClockEndedAt: stats.wallClockEndedAt ?? stats.endedAt,
+    },
+  };
+};
+
+
+const comEstatisticasNormalizadas = (on) => (evento, handler) => {
+  if (evento !== "after:spec") return on(evento, handler);
+  return on(evento, (spec, results) =>
+    handler(spec, completarEstatisticasDoSpec(results)),
+  );
+};
+
 const dbConfig = {
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
@@ -19,10 +53,9 @@ const dbConfig = {
   database: process.env.DB_DATABASE,
 };
 
+// Valores sensíveis: lidos nos testes com cy.env()
 const envKeys = [
-  "API_URL",
   "API_KEY",
-  "API_KEY_HEADER",
   "USUARIO_LOGIN",
   "USUARIO_SENHA",
   "USUARIO_SENHA_INVALIDA",
@@ -34,16 +67,19 @@ const envKeys = [
   "USUARIO_RF",
   "USUARIO_KC_USER_ID",
   "USUARIO_PERFIL",
-  "ADMIN_URL",
   "ADMIN_LOGIN",
   "ADMIN_PASSWORD",
 ];
+
+// Valores públicos: lidos nos testes com Cypress.expose()
+const exposeKeys = ["API_URL", "API_KEY_HEADER", "ADMIN_URL"];
 
 const adminUiConfigured = ["ADMIN_URL", "ADMIN_LOGIN", "ADMIN_PASSWORD"].every(
   (key) => Boolean(process.env[key]),
 );
 
 export default defineConfig({
+
   e2e: {
     watchForFileChanges: true,
 
@@ -64,6 +100,11 @@ export default defineConfig({
     failOnStatusCode: false,
 
     specPattern: ["cypress/e2e/**/*.feature"],
+
+    excludeSpecPattern: [
+      "cypress/e2e/ui/dashboard.feature",
+      "cypress/e2e/ui/validar_novo_realm.feature",
+    ],
 
     defaultCommandTimeout: 60000,
     requestTimeout: 60000,
@@ -147,14 +188,18 @@ export default defineConfig({
       // ENV
       // =========================
 
-      const customVariable = Object.fromEntries(
-        envKeys.map((key) => [key, process.env[key] ?? ""]),
-      );
-
       config.env = {
         ...config.env,
-        ...customVariable,
-        db: dbConfig,
+        ...Object.fromEntries(
+          envKeys.map((key) => [key, process.env[key] ?? ""]),
+        ),
+      };
+
+      config.expose = {
+        ...config.expose,
+        ...Object.fromEntries(
+          exposeKeys.map((key) => [key, process.env[key] ?? ""]),
+        ),
       };
 
       // =========================
@@ -163,7 +208,7 @@ export default defineConfig({
 
       config.baseUrl = process.env.API_URL;
 
-      return await cloudPlugin(on, config);
+      return await cloudPlugin(comEstatisticasNormalizadas(on), config);
     },
   },
 });

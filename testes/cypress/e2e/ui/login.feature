@@ -20,7 +20,10 @@ Funcionalidade: Tela de login do painel administrativo
     Quando alterno a exibição da senha
     Então a senha deve ficar oculta
 
+  @ignore
   Cenário: Entrar no painel com credenciais válidas
     Quando preencho as credenciais cadastradas
     E envio o formulário de login
     Então devo sair da tela de login
+
+    

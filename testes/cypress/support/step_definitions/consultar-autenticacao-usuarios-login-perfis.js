@@ -34,16 +34,18 @@ And("o retorno deve conter a lista de perfis", () => {
 And("o retorno deve conter o RF do usuário e perfis com estrutura válida", () => {
   cy.get("@response").then((response) => {
     if (response.status === 200) {
-      expect(response.body).to.have.property("rf", Cypress.env("USUARIO_RF"));
-      expect(response.body.perfis).to.be.an("array");
-      response.body.perfis.forEach((perfil) => {
-        expect(perfil).to.have.all.keys("id", "sistema_id", "nome", "ativo");
-        expect(perfil.id).to.be.a("string").and.not.be.empty;
-        if (perfil.sistema_id !== null) {
-          expect(perfil.sistema_id).to.be.a("number");
-        }
-        expect(perfil.nome).to.be.a("string").and.not.be.empty;
-        expect(perfil.ativo).to.be.a("boolean");
+      cy.env(["USUARIO_RF"], { log: false }).then(({ USUARIO_RF }) => {
+        expect(response.body.rf === USUARIO_RF, "rf do retorno igual ao USUARIO_RF").to.eq(true);
+        expect(response.body.perfis).to.be.an("array");
+        response.body.perfis.forEach((perfil) => {
+          expect(perfil).to.have.all.keys("id", "sistema_id", "nome", "ativo");
+          expect(perfil.id).to.be.a("string").and.not.be.empty;
+          if (perfil.sistema_id !== null) {
+            expect(perfil.sistema_id).to.be.a("number");
+          }
+          expect(perfil.nome).to.be.a("string").and.not.be.empty;
+          expect(perfil.ativo).to.be.a("boolean");
+        });
       });
     }
   });
