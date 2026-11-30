@@ -12,11 +12,6 @@ import axios from "axios";
 
 dotenv.config();
 
-// O cypress-cloud 1.13.1 monta o resumo final lendo stats.wallClockDuration (e
-// wallClockStartedAt/EndedAt) do resultado do after:spec, mas o Cypress 15 entrega
-// apenas stats.duration/startedAt/endedAt (duration é opcional). Sem esses campos o
-// resumo quebra com "TypeError: Expected a finite number" (pretty-ms), mesmo com todos
-// os specs aprovados. Esta função completa os campos antes de o plugin recebê-los.
 const completarEstatisticasDoSpec = (results) => {
   if (!results || !results.stats) return results;
 
@@ -43,8 +38,7 @@ const completarEstatisticasDoSpec = (results) => {
   };
 };
 
-// Encapsula o "on" para que o handler de after:spec do cloudPlugin receba os
-// resultados já normalizados, sem substituir nenhum handler registrado por ele.
+
 const comEstatisticasNormalizadas = (on) => (evento, handler) => {
   if (evento !== "after:spec") return on(evento, handler);
   return on(evento, (spec, results) =>
@@ -85,8 +79,7 @@ const adminUiConfigured = ["ADMIN_URL", "ADMIN_LOGIN", "ADMIN_PASSWORD"].every(
 );
 
 export default defineConfig({
-  // O @shelex/cypress-allure-plugin (2.41.2) lê suas opções com Cypress.env(),
-  // então allowCypressEnv precisa continuar habilitado enquanto ele for usado.
+
   e2e: {
     watchForFileChanges: true,
 
@@ -108,8 +101,6 @@ export default defineConfig({
 
     specPattern: ["cypress/e2e/**/*.feature"],
 
-    // Specs cujos cenários estão todos em @ignore (login do painel, /admin/api/login
-    // retorna 503). Remover daqui quando o painel voltar a responder.
     excludeSpecPattern: [
       "cypress/e2e/ui/dashboard.feature",
       "cypress/e2e/ui/validar_novo_realm.feature",
