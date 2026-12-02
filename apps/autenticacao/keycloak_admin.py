@@ -32,26 +32,54 @@ _TOKEN_TYPE_BEARER = "Bearer"
 
 
 def obter_admin_keycloak(*, max_retries: int = 1) -> Any:
-    """Retorna um cliente Keycloak Admin autenticado.
+    """Inicializa o cliente administrativo do Keycloak.
+
+    Utiliza uma Service Account dedicada ao Gateway, autenticada
+    via client_credentials no realm configurado. As operações
+    administrativas são autorizadas conforme as permissões
+    atribuídas à conta de serviço.
 
     Args:
-        max_retries: Repetições de transporte permitidas pelo SDK.
-            Use zero para operações cujo resultado pode ser incerto.
+        max_retries: Número máximo de tentativas adicionais
+            nas requisições HTTP ao Keycloak.
 
     Returns:
-        Instância de ``KeycloakAdmin`` conectada ao realm
-        configurado em ``settings.KEYCLOAK_REALM``.
+        Instância de KeycloakAdmin configurada para autenticação
+        administrativa via M2M.
     """
     from keycloak import KeycloakAdmin
 
     return KeycloakAdmin(
         server_url=settings.KEYCLOAK_URL_SERVIDOR,
-        username=settings.KEYCLOAK_USUARIO_ADMIN,
-        password=settings.KEYCLOAK_SENHA_ADMIN,
+        client_id=settings.KEYCLOAK_GATEWAY_CLIENT_ID,
+        client_secret_key=settings.KEYCLOAK_GATEWAY_CLIENT_SECRET,
+        grant_type="client_credentials",
         realm_name=settings.KEYCLOAK_REALM,
-        user_realm_name="master",
+        user_realm_name=settings.KEYCLOAK_REALM,
         verify=settings.KEYCLOAK_VERIFICAR_SSL,
         max_retries=max_retries,
+    )
+
+
+def obter_openid_keycloak() -> KeycloakOpenID:
+    """Inicializa o cliente OpenID Connect do Gateway.
+
+    Utiliza um client confidencial dedicado à autenticação dos
+    usuários finais via password grant, à emissão de tokens
+    e ao encerramento de sessões no realm configurado.
+
+    Returns:
+        Instância de KeycloakOpenID configurada para autenticação
+        e gerenciamento de sessões dos usuários.
+    """
+    from keycloak import KeycloakOpenID
+
+    return KeycloakOpenID(
+        server_url=settings.KEYCLOAK_URL_SERVIDOR,
+        client_id=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_ID,
+        client_secret_key=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET,
+        realm_name=settings.KEYCLOAK_REALM,
+        verify=settings.KEYCLOAK_VERIFICAR_SSL,
     )
 
 
@@ -101,7 +129,7 @@ def disparar_redefinicao_senha(login: str) -> None:
     admin.send_update_account(
         user_id=user_id,
         payload=["UPDATE_PASSWORD"],
-        client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
+        client_id=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_ID,
     )
 
 
@@ -121,7 +149,7 @@ def disparar_verificacao_email(login: str) -> None:
     user_id = _resolver_user_id(admin, login)
     admin.send_verify_email(
         user_id=user_id,
-        client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
+        client_id=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_ID,
     )
 
 
@@ -160,7 +188,7 @@ def alterar_email(login: str, novo_email: str) -> dict[str, Any]:
     try:
         admin.send_verify_email(
             user_id=user_id,
-            client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
+            client_id=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_ID,
         )
     except Exception:
         return {"email_alterado": True, "verificacao_enviada": False}
@@ -284,20 +312,13 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         Em caso de falha, retorna ``autenticado=False`` e ``erro``
         com o motivo.
     """
-    from keycloak import KeycloakOpenID
-
     admin = obter_admin_keycloak()
     conta = buscar_usuario_por_login(admin, login)
     if not conta:
         return {"autenticado": False, "erro": ERRO_USUARIO_NAO_ENCONTRADO}
 
-    kc_openid = KeycloakOpenID(
-        server_url=settings.KEYCLOAK_URL_SERVIDOR,
-        client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
-        client_secret_key=settings.KEYCLOAK_LOGIN_CLIENT_SECRET or None,
-        realm_name=settings.KEYCLOAK_REALM,
-        verify=settings.KEYCLOAK_VERIFICAR_SSL,
-    )
+    kc_openid = obter_openid_keycloak()
+
     try:
         token = kc_openid.token(conta.get("username", login), senha)
     except Exception as exc:
@@ -349,18 +370,12 @@ def encerrar_sessao(refresh_token: str) -> dict[str, Any]:
         usado para o gatilho de auditoria; ``None`` se não for
         possível decodificar).
     """
-    from keycloak import KeycloakOpenID
     from keycloak.exceptions import KeycloakPostError
 
     kc_user_id = decodificar_claims_token(refresh_token).get("sub")
 
-    kc_openid = KeycloakOpenID(
-        server_url=settings.KEYCLOAK_URL_SERVIDOR,
-        client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
-        client_secret_key=settings.KEYCLOAK_LOGIN_CLIENT_SECRET or None,
-        realm_name=settings.KEYCLOAK_REALM,
-        verify=settings.KEYCLOAK_VERIFICAR_SSL,
-    )
+    kc_openid = obter_openid_keycloak()
+
     try:
         kc_openid.logout(refresh_token)
     except KeycloakPostError:
