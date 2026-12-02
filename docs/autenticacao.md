@@ -58,10 +58,10 @@ conta e os tokens OIDC.
 ```
 
 `roles` vem no formato bruto do Keycloak (`realm_access`/`resource_access`),
-extraído direto dos claims do access token — sem filtragem ou renomeação.
-Depende dos protocol mappers configurados no client de login
-(`KEYCLOAK_LOGIN_CLIENT_ID`); `admin-cli` não os inclui, `auto-servico-qa`
-sim.
+extraído diretamente das claims do access token, sem filtragem ou renomeação.
+Os identificadores de sistemas e os nomes de roles do exemplo são
+ilustrativos. Os protocol mappers do client OIDC estão descritos em
+[Autenticação no Keycloak](autenticacao_keycloak.md).
 
 `GET /usuarios/{login}/dados/` retorna o mesmo formato, **sem** `roles` e
 sem os tokens (mesma resolução de `login`, sem autenticar senha). Montar
@@ -259,12 +259,6 @@ ar.
 |---|---|---|
 | `API_KEY` | — | Chave exigida dos clientes que chamam o Gateway |
 | `API_KEY_HEADER` | `X-API-Key` | Header onde a chave é enviada |
-| `KEYCLOAK_URL_SERVIDOR` | `https://localhost:8080/` | URL do Keycloak |
-| `KEYCLOAK_REALM` | `COTIC` | Realm de destino |
-| `KEYCLOAK_USUARIO_ADMIN` / `KEYCLOAK_SENHA_ADMIN` | `admin` / `admin` | Credenciais do `KeycloakAdmin` |
-| `KEYCLOAK_VERIFICAR_SSL` | `true` | Verificação de certificado TLS |
-| `KEYCLOAK_LOGIN_CLIENT_ID` | `auto-servico-qa` | Client OIDC usado no login (grant `password`) — precisa ter Direct Access Grants habilitado e os protocol mappers de `realm_access`/`resource_access` configurados |
-| `KEYCLOAK_LOGIN_CLIENT_SECRET` | vazio | Secret do client de login (obrigatório — `auto-servico-qa` é confidencial) |
 | `TOKEN_MS_URL` | `http://token-ms:8000` | URL base do SME-Identidade-Token-Microsservico |
 | `TOKEN_MS_TIMEOUT` | `10` | Timeout (segundos) das chamadas ao Token-MS |
 | `API_KEY_TOKEN_MS` | — | Chave de serviço a serviço Gateway → Token-MS (deve corresponder ao `API_KEY` do Token-MS) |
@@ -274,14 +268,9 @@ ar.
 | `API_KEY_AUDIT_MS` | — | Chave de serviço a serviço Gateway → Audit-MS (deve corresponder ao `API_KEY` do Audit-MS) |
 | `API_KEY_AUDIT_MS_HEADER` | `X-API-Key` | Header onde a chave do Audit-MS é enviada |
 
-`KEYCLOAK_LOGIN_CLIENT_ID` é distinto de `KEYCLOAK_CLIENT_ID`: o primeiro
-autentica usuário final (login), o segundo é usado só pela Admin API para
-required actions. `auto-servico-qa` é confidencial (exige `client_secret`)
-e é o client com os protocol mappers de roles configurados no realm
-`COTIC`; `admin-cli` é público mas não inclui `realm_access`/
-`resource_access` no token. Direct Access Grants foi habilitado
-manualmente no `auto-servico-qa` via Admin API (não vem habilitado por
-padrão em clients confidenciais).
+As variáveis de ambiente específicas do Keycloak, incluindo as
+credenciais dos clients M2M e OIDC, são descritas na seção Configuração de
+[Autenticação no Keycloak](autenticacao_keycloak.md).
 
 ---
 
