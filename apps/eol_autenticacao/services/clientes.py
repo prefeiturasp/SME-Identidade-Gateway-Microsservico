@@ -1,5 +1,7 @@
-"""Consultas aos microsserviços usadas na autenticação sem senha."""
+"""Consultas aos microsserviços usadas na autenticação EOL."""
 
+import re
+from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -10,6 +12,15 @@ from apps.core.api_clients import DomainName, get_api_client
 _FUNCIONARIOS = "/api/v1/professores/funcionarios"
 _FUNCOES_EXTERNAS = (1, 2, 3, 7, 18, 33, 48, 49, 51)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
+
+@dataclass(frozen=True, slots=True)
+class DadosUsuarioEol:
+    """Cadastro de servidor necessário para o primeiro acesso."""
+
+    rf: str
+    cpf: str
+    nome: str
+    email: str | None
 
 
 class ConsultaServicoError(Exception):
@@ -128,3 +139,51 @@ def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
     ):
         raise ConsultaServicoError("token")
     return any(perfil["sistema_id"] == sistema_id for perfil in perfis)
+
+
+def obter_usuario_eol(codigo_rf: str) -> DadosUsuarioEol | None:
+    """Consulta o cadastro de servidor no MS Professores para provisionamento.
+
+    Args:
+        codigo_rf: Registro funcional a consultar em Professores.
+
+    Returns:
+        Cadastro validado ou None.(Flag ou campos vazios).
+
+    Raises:
+        TempoLimiteConsultaError: Se a consulta exceder o tempo limite.
+        ConsultaServicoError: Se a consulta ou o contrato de dados falhar.
+    """
+    caminho = f"{_FUNCIONARIOS}/DadosSigpae/{quote(codigo_rf, safe='')}/"
+    resposta = _consultar("professores", caminho)
+
+    if resposta.status_code in (204, 404, 601):
+        return None
+    if resposta.status_code != 200:
+        raise ConsultaServicoError("professores")
+    dados = _ler_json(resposta, "professores")
+    if not isinstance(dados, dict):
+        raise ConsultaServicoError("professores")
+    if dados.get("inexistente_eol") is True:
+        return None
+
+    rf = dados.get("rf")
+    cpf = dados.get("cpf")
+    nome = dados.get("nome")
+    email = dados.get("email")
+    if (
+        dados.get("inexistente_eol") is not False
+        or not isinstance(rf, str)
+        or rf.strip() != codigo_rf
+        or not isinstance(cpf, str)
+        or not isinstance(nome, str)
+        or not nome.strip()
+        or (email is not None and not isinstance(email, str))
+    ):
+        raise ConsultaServicoError("professores")
+    return DadosUsuarioEol(
+        rf=codigo_rf,
+        cpf=cpf.strip().replace(".", "").replace("-", ""),
+        nome=" ".join(nome.split()),
+        email=(email or "").strip() or None,
+    )
