@@ -6,6 +6,7 @@ from apps.eol_autenticacao.api.views import (
     AlterarSenhaView,
     AutenticacaoExternaView,
     AutenticacaoSemSenhaView,
+    AutenticacaoView,
     RecuperarSenhaView,
     ValidarTokenView,
 )
@@ -35,5 +36,10 @@ urlpatterns = [
         "AutenticarSemSenha/<str:login>",
         AutenticacaoSemSenhaView.as_view(),
         name="autenticar-sem-senha",
+    ),
+    path(
+        "Autenticar/",
+        AutenticacaoView.as_view(),
+        name="autenticar",
     ),
 ]
