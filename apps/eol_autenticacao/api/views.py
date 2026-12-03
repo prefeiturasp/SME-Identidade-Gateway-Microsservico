@@ -393,8 +393,9 @@ class AutenticacaoView(APIView):
             400: OpenApiResponse(
                 {"oneOf": [{"type": "object"}, {"type": "string"}]},
                 description=(
-                    "Entrada inválida (objeto de validação) ou falha técnica, "
-                    "inclusive timeout (mensagem genérica do legado)."
+                    "Entrada inválida (objeto de validação ou detail) ou "
+                    "falha técnica, inclusive timeout (mensagem genérica "
+                    "do legado)."
                 ),
             ),
             401: OpenApiResponse(

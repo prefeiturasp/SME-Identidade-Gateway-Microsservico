@@ -56,6 +56,9 @@ EOL Autenticação
 .. automodule:: apps.eol_autenticacao.services.consulta_usuario
    :members:
 
+.. automodule:: apps.eol_autenticacao.services.autenticacao
+   :members:
+
 .. automodule:: apps.eol_autenticacao.services.autenticacao_sem_senha
    :members:
 
