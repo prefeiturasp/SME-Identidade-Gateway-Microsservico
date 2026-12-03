@@ -145,6 +145,10 @@ KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET = os.getenv(
     "KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET", ""
 )
 
+EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = os.getenv(
+    "EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO"
+)
+
 # SME-Identidade-ETL — destino da gestão de usuário (criação,
 # sincronização, concessão de acesso e consulta de identidade). O
 # Gateway não fala com o Keycloak Admin API para provisionamento de
