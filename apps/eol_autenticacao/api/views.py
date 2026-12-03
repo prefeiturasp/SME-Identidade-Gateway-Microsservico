@@ -438,13 +438,9 @@ class AutenticacaoView(APIView):
             if recusa := _RECUSAS_AUTENTICACAO.get(erro.motivo):
                 status_http, mensagem = recusa
                 return Response(mensagem, status=status_http)
-            import traceback
-            print(traceback.format_exc())
         except Exception as erro:
             logger.error(
                 "Falha inesperada na autenticação EOL com senha (%s).",
                 type(erro).__name__,
             )
-            import traceback
-            print(traceback.format_exc())
         return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)

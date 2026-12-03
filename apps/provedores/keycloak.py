@@ -20,7 +20,6 @@ from requests.exceptions import Timeout
 
 from apps.autenticacao.keycloak_admin import (
     buscar_usuario_por_login,
-    obter_admin_keycloak,
 )
 from apps.provedores.contratos import (
     ResultadoValidacaoCredenciais,
@@ -68,7 +67,7 @@ class ProvedorKeycloak:
             Cliente do SDK, criado somente na primeira chamada remota.
         """
         if self._admin is None:
-            self._admin = obter_admin_keycloak(max_retries=0)
+            self._admin = self._obter_admin_keycloak(max_retries=0)
         return self._admin
 
     @property
@@ -79,16 +78,7 @@ class ProvedorKeycloak:
             Cliente do SDK, criado somente na primeira chamada remota.
         """
         if self._openid is None:
-            self._openid = KeycloakOpenID(
-                server_url=settings.KEYCLOAK_URL_SERVIDOR,
-                client_id=settings.KEYCLOAK_LOGIN_CLIENT_ID,
-                client_secret_key=(
-                    settings.KEYCLOAK_LOGIN_CLIENT_SECRET or None
-                ),
-                realm_name=settings.KEYCLOAK_REALM,
-                verify=settings.KEYCLOAK_VERIFICAR_SSL,
-                max_retries=0,
-            )
+            self._openid = self._obter_openid_keycloak()
         return self._openid
 
     @staticmethod
@@ -543,3 +533,54 @@ class ProvedorKeycloak:
         if not isinstance(usuario_id, str) or not usuario_id.strip():
             raise ProvedorIndisponivelError
         return usuario_id
+
+    def _obter_admin_keycloak(self, max_retries: int = 1) -> Any:
+        """Inicializa o cliente administrativo do Keycloak.
+
+        Utiliza uma Service Account dedicada ao Gateway, autenticada
+        via client_credentials no realm configurado. As operações
+        administrativas são autorizadas conforme as permissões
+        atribuídas à conta de serviço.
+
+        Args:
+            max_retries: Número máximo de tentativas adicionais
+                nas requisições HTTP ao Keycloak.
+
+        Returns:
+            Instância de KeycloakAdmin configurada para autenticação
+            administrativa via M2M.
+        """
+        from keycloak import KeycloakAdmin
+
+        return KeycloakAdmin(
+            server_url=settings.KEYCLOAK_URL_SERVIDOR,
+            client_id=settings.KEYCLOAK_GATEWAY_CLIENT_ID,
+            client_secret_key=settings.KEYCLOAK_GATEWAY_CLIENT_SECRET,
+            grant_type="client_credentials",
+            realm_name=settings.KEYCLOAK_REALM,
+            user_realm_name=settings.KEYCLOAK_REALM,
+            verify=settings.KEYCLOAK_VERIFICAR_SSL,
+            max_retries=max_retries,
+        )
+
+
+    def _obter_openid_keycloak(self) -> KeycloakOpenID:
+        """Inicializa o cliente OpenID Connect do Gateway.
+
+        Utiliza um client confidencial dedicado à autenticação dos
+        usuários finais via password grant, à emissão de tokens
+        e ao encerramento de sessões no realm configurado.
+
+        Returns:
+            Instância de KeycloakOpenID configurada para autenticação
+            e gerenciamento de sessões dos usuários.
+        """
+        from keycloak import KeycloakOpenID
+
+        return KeycloakOpenID(
+            server_url=settings.KEYCLOAK_URL_SERVIDOR,
+            client_id=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_ID,
+            client_secret_key=settings.KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET,
+            realm_name=settings.KEYCLOAK_REALM,
+            verify=settings.KEYCLOAK_VERIFICAR_SSL,
+        )
