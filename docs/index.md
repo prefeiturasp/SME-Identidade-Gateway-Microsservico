@@ -11,6 +11,7 @@ Sua função é validar identidades, processar credenciais, propagar contexto au
 :caption: Conteúdo
 
 autenticacao
+autenticacao_keycloak
 gestao_usuario
 eol_autenticacao
 eol_autenticacao_sgp
