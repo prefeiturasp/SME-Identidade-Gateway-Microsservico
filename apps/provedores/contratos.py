@@ -46,10 +46,12 @@ class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
     Attributes:
         id_coresso: Identificador da conta no CoreSSO, quando disponível.
         precisa_atualizar_senha: Indica troca de senha obrigatória.
+        acoes_obrigatorias: Ações pendentes no momento da consulta ao provedor.
     """
 
     id_coresso: str | None = None
     precisa_atualizar_senha: bool = False
+    acoes_obrigatorias: tuple[str, ...] = ()
 
 
 ResultadoValidacaoCredenciais = Literal[
@@ -177,7 +179,7 @@ class ProvedorIdentidade(Protocol):
         """
         ...
 
-    def criar_usuario_via_eol(
+    def criar_usuario(
         self,
         *,
         login: str,
