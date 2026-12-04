@@ -18,12 +18,15 @@ from rest_framework.views import APIView
 from apps.autenticacao.api_key import AutenticacaoApiKey
 from apps.eol_autenticacao.api.serializers import (
     AutenticacaoExternaRequestSerializer,
+    AutenticarRequestSerializer,
+    AutenticarResponseSerializer,
     AutenticarSemSenhaResponseSerializer,
     RetornoUsuarioExternoSerializer,
     TextoSemValorInicial,
     ValidarLoginRequestSerializer,
 )
-from apps.eol_autenticacao.services import autenticacao_sem_senha
+from apps.eol_autenticacao.services import autenticacao, autenticacao_sem_senha
+from apps.eol_autenticacao.services.autenticacao import AutenticacaoError
 from apps.eol_autenticacao.services.autenticao_externa import (
     CodigoSistemaInvalidoError,
     CredenciaisExternasInvalidasError,
@@ -44,6 +47,21 @@ _ERRO_GERAL = (
     "Houve um comportamento inesperado do sistema. "
     "Por favor, contate a SME."
 )
+_RECUSAS_AUTENTICACAO = {
+    "credenciais_invalidas": (
+        status.HTTP_401_UNAUTHORIZED,
+        "Usuário ou senha incorretos.",
+    ),
+    "usuario_nao_encontrado": (
+        status.HTTP_401_UNAUTHORIZED,
+        "Usuário não encontrado.",
+    ),
+}
+_ERROS_AUTENTICACAO = {
+    **_RECUSAS_AUTENTICACAO,
+    "integracao": (status.HTTP_502_BAD_GATEWAY, _ERRO_GERAL),
+    "timeout": (status.HTTP_504_GATEWAY_TIMEOUT, _ERRO_GERAL),
+}
 
 
 class AlterarSenhaSerializer(serializers.Serializer):
@@ -288,35 +306,11 @@ class AutenticacaoExternaView(APIView):
         return Response(serializer.data, status=200)
 
 
-
 class AutenticacaoSemSenhaView(APIView):
     """Disponibiliza os dados da conta elegível à autenticação sem senha."""
 
     authentication_classes = [AutenticacaoApiKey]
     permission_classes = [IsAuthenticated]
-
-    _FALHA_TECNICA = (
-        "Houve um comportamento inesperado do sistema. "
-        "Por favor, contate a SME."
-    )
-    _ERROS = {
-        "credenciais_invalidas": (
-            status.HTTP_401_UNAUTHORIZED,
-            "Usuário ou senha incorretos.",
-        ),
-        "usuario_nao_encontrado": (
-            status.HTTP_401_UNAUTHORIZED,
-            "Usuário não encontrado.",
-        ),
-        "integracao": (
-            status.HTTP_502_BAD_GATEWAY,
-            _FALHA_TECNICA,
-        ),
-        "timeout": (
-            status.HTTP_504_GATEWAY_TIMEOUT,
-            _FALHA_TECNICA,
-        ),
-    }
 
     @extend_schema(
         summary="Consultar dados para autenticação sem senha",
@@ -373,7 +367,81 @@ class AutenticacaoSemSenhaView(APIView):
             dados = autenticacao_sem_senha.autenticar(
                 entrada.validated_data["login"]
             )
-        except autenticacao_sem_senha.AutenticacaoSemSenhaError as erro:
-            status_http, mensagem = self._ERROS[erro.motivo]
+        except AutenticacaoError as erro:
+            status_http, mensagem = _ERROS_AUTENTICACAO[erro.motivo]
             return Response(mensagem, status=status_http)
         return Response(AutenticarSemSenhaResponseSerializer(dados).data)
+
+
+class AutenticacaoView(APIView):
+    """Valida credenciais e consulta ou provisiona a conta EOL."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, JSONLegadoParser]
+
+    @extend_schema(
+        summary="Autenticar usuário EOL",
+        description=(
+            "Valida a senha, retorna os dados da conta elegível e atualiza "
+            "seu nome cadastral. No primeiro acesso, cadastra servidores "
+            "confirmados no EOL mediante validação da senha inicial."
+        ),
+        request=AutenticarRequestSerializer,
+        responses={
+            200: AutenticarResponseSerializer,
+            400: OpenApiResponse(
+                {"oneOf": [{"type": "object"}, {"type": "string"}]},
+                description=(
+                    "Entrada inválida (objeto de validação ou detail) ou "
+                    "falha técnica, inclusive timeout (mensagem genérica "
+                    "do legado)."
+                ),
+            ),
+            401: OpenApiResponse(
+                {
+                    "oneOf": [
+                        {"type": "string"},
+                        {
+                            "type": "object",
+                            "properties": {"detail": {"type": "string"}},
+                            "required": ["detail"],
+                        },
+                    ]
+                },
+                description=(
+                    "API Key ausente ou inválida (detail). "
+                    "Credenciais rejeitadas ou conta externa inelegível "
+                    "(mensagem legada em string JSON)."
+                ),
+            ),
+        },
+        tags=["EOL Autenticação"],
+    )
+    def post(self, request: Request) -> Response:
+        """Valida o corpo da requisição e apresenta o resultado para o SGP.
+
+        Args:
+            request: Requisição com as credenciais da conta.
+
+        Returns:
+            Dados de autenticação ou a resposta de erro do contrato legado.
+        """
+        entrada = AutenticarRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            dados = autenticacao.autenticar(
+                entrada.validated_data["login"],
+                entrada.validated_data["senha"],
+            )
+            return Response(AutenticarResponseSerializer(dados).data)
+        except AutenticacaoError as erro:
+            if recusa := _RECUSAS_AUTENTICACAO.get(erro.motivo):
+                status_http, mensagem = recusa
+                return Response(mensagem, status=status_http)
+        except Exception as erro:
+            logger.error(
+                "Falha inesperada na autenticação EOL com senha (%s).",
+                type(erro).__name__,
+            )
+        return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)

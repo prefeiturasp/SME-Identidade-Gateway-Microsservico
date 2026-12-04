@@ -2,8 +2,8 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Any, Literal, Protocol
 from uuid import UUID
-from typing import Any, Protocol
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +38,7 @@ class ProvedorAutorizacao(Protocol):
         """Retorna pares normalizados de módulo e ação do perfil."""
         ...
 
+
 @dataclass(frozen=True, slots=True)
 class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
     """Dados da conta usados na autenticação compatível com o EOL.
@@ -45,14 +46,21 @@ class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
     Attributes:
         id_coresso: Identificador da conta no CoreSSO, quando disponível.
         precisa_atualizar_senha: Indica troca de senha obrigatória.
+        acoes_obrigatorias: Ações pendentes no momento da consulta ao provedor.
     """
 
     id_coresso: str | None = None
     precisa_atualizar_senha: bool = False
+    acoes_obrigatorias: tuple[str, ...] = ()
+
+
+ResultadoValidacaoCredenciais = Literal[
+    "credencial_valida", "credencial_rejeitada", "troca_obrigatoria"
+]
 
 
 class ProvedorIdentidade(Protocol):
-    """Operações de consulta de usuários e recuperação de senha."""
+    """Operações de autenticação, cadastro e gestão de credenciais."""
 
     @property
     def contexto(self) -> str:
@@ -168,5 +176,54 @@ class ProvedorIdentidade(Protocol):
         Raises:
             AlteracaoNomeRejeitadaError: Se o nome for vazio ou rejeitado.
             ProvedorIndisponivelError: Se o resultado não puder ser confirmado.
+        """
+        ...
+
+    def criar_usuario(
+        self,
+        *,
+        login: str,
+        senha: str,
+        nome: str,
+        email: str | None,
+        rf: str,
+        cpf: str,
+    ) -> UsuarioIdentidadeCompatibilidade:
+        """Provisiona uma conta a partir do cadastro do EOL.
+
+        Args:
+            login: Login desejado para a conta.
+            senha: Senha inicial da conta.
+            nome: Nome completo do usuário.
+            email: Endereço cadastrado, quando disponível.
+            rf: Registro funcional confirmado no EOL.
+            cpf: CPF confirmado no EOL.
+
+        Returns:
+            Conta criada com identificador de compatibilidade persistido.
+
+        Raises:
+            ContaJaExisteError: Se o provedor confirmar conflito de cadastro.
+            TempoLimiteProvedorError: Se a operação exceder o tempo limite.
+            ProvedorIndisponivelError: Se a criação falhar ou for incerta.
+        """
+        ...
+
+    def validar_credenciais(
+        self, conta: UsuarioIdentidadeCompatibilidade, senha: str
+    ) -> ResultadoValidacaoCredenciais:
+        """Verifica a senha da conta conhecida pelo provedor.
+
+        Args:
+            conta: Conta localizada previamente pelo login exato.
+            senha: Credencial recebida do usuário.
+
+        Returns:
+            Resultado da validação. A troca obrigatória exige comprovação da
+            senha e de que essa é a única ação obrigatória pendente.
+
+        Raises:
+            TempoLimiteProvedorError: Se a operação exceder o tempo limite.
+            ProvedorIndisponivelError: Se a validação falhar tecnicamente.
         """
         ...
