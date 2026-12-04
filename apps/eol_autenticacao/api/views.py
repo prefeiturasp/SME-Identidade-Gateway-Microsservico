@@ -367,7 +367,7 @@ class AutenticacaoSemSenhaView(APIView):
             dados = autenticacao_sem_senha.autenticar(
                 entrada.validated_data["login"]
             )
-        except autenticacao.AutenticacaoError as erro:
+        except AutenticacaoError as erro:
             status_http, mensagem = _ERROS_AUTENTICACAO[erro.motivo]
             return Response(mensagem, status=status_http)
         return Response(AutenticarSemSenhaResponseSerializer(dados).data)
