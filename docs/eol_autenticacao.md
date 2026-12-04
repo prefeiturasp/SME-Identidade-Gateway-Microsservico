@@ -62,15 +62,15 @@ A rota exige a API Key padrão do Gateway, no cabeçalho definido por `API_KEY_H
 ### Autenticação de conta existente
 
 1. O Gateway busca o username exato no Keycloak, ignorando diferenças de capitalização. Uma conta interna desabilitada retorna `status` igual a `4` antes da validação da senha. Uma conta externa ausente ou desabilitada retorna `401`.
-2. Para a conta habilitada, o Gateway valida a credencial pelo Direct Grant do Keycloak. A troca obrigatória de uma conta existente exige a resposta de configuração pendente do Keycloak e `UPDATE_PASSWORD` como única ação obrigatória da conta. A resposta do Gateway contém os dados cadastrais e a situação da credencial.
+2. Para a conta habilitada, o Gateway valida a credencial pelo Direct Grant do Keycloak. Para contas que já têm `UPDATE_PASSWORD`, a validação aceita a resposta de configuração pendente se essa for a única ação obrigatória da conta.
 3. Após validar a credencial, o Gateway consulta o nome no MS Professores pelo RF cadastrado, com o login como alternativa. Para um login decimal com mais de sete dígitos, consulta pelo login na rota de funcionário externo. Quando há nome no EOL, normaliza os espaços e sincroniza o nome no Keycloak se houver diferença. Na ausência de nome no EOL, usa o nome do Keycloak.
 4. Para o candidato externo, o Gateway consulta o perfil do SGP (sistema `1000`) no MS Token pelo ID nativo do Keycloak. Sem esse perfil, exige contrato externo ativo para o CPF de 11 dígitos do login em pelo menos uma das funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` ou `51`. Sem vínculo elegível, retorna `401`.
 
 ### Primeiro acesso
 
-Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de `0` a `9`. O MS Professores precisa confirmar o RF no cadastro retornado por `DadosSigpae`. A senha inicial é validada pelo formato definido em `EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO`, que deve conter uma única ocorrência de `{sufixo_login}`. O sufixo contém os últimos quatro dígitos do login, preenchidos com zeros à esquerda quando necessário.
+Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de `0` a `9`. O MS Professores precisa confirmar o RF no cadastro retornado por `DadosSigpae`. A senha informada precisa corresponder à senha padrão do login.
 
-Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, e-mail quando disponível, UUID de compatibilidade e senha temporária com troca obrigatória. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta pelo login e valida a senha pelo fluxo de conta existente.
+Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, e-mail quando disponível, UUID de compatibilidade e senha definitiva, sem configurar a ação `UPDATE_PASSWORD`. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta pelo login e valida a senha pelo fluxo de conta existente.
 
 ### Resposta da autenticação com senha
 
@@ -85,10 +85,12 @@ Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada 
 
 O campo `usuarioId` contém o UUID do atributo `id_coresso`. O campo `codigoRf` usa o RF cadastrado ou o login quando o RF estiver ausente.
 
+O Gateway gera a senha padrão com o formato `EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO`, que deve conter uma única ocorrência de `{sufixo_login}`. O sufixo contém os últimos quatro caracteres do login, preenchidos com zeros à esquerda quando necessário. Se o formato estiver ausente ou for inválido, o Gateway retorna `400` ao tentar comparar a senha.
+
 | `status` | Situação |
 | --- | --- |
-| `0` | Autenticação concluída. |
-| `1` | Troca de senha obrigatória, inclusive após a criação da conta no primeiro acesso. |
+| `0` | Autenticação concluída com senha diferente da senha padrão. |
+| `1` | Autenticação concluída com a senha padrão, inclusive no primeiro acesso. |
 | `4` | Conta interna desabilitada. `usuarioId` contém `00000000-0000-0000-0000-000000000000`, e `nome` e `codigoRf` são `null`. |
 
 | HTTP | Comportamento |
