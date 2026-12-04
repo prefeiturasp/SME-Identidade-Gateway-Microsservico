@@ -47,6 +47,7 @@ class DadosAutenticacao:
     nome: str | None
     precisa_atualizar_senha: bool
     ativo: bool = True
+    senha_padrao: bool = False
 
 
 def eh_candidato_externo(login: str) -> bool:
@@ -65,15 +66,18 @@ def _obter_id_coresso(conta: UsuarioIdentidadeCompatibilidade) -> UUID:
     return id_coresso
 
 
-def _validar_senha_primeiro_acesso(login: str, senha: str) -> None:
-    """Confirma a credencial de primeiro acesso.
+def _senha_eh_padrao(login: str, senha: str) -> bool:
+    """Compara a senha fornecida com a senha padrão gerada para o login.
 
     Args:
-        login: Registro funcional validado no EOL.
+        login: Login informado na requisição.
         senha: Senha recebida, com os espaços originais.
 
+    Returns:
+        True se a senha corresponder ao padrão configurado.
+
     Raises:
-        AutenticacaoError: Se o formato for inválido ou a senha divergir.
+        AutenticacaoError: Se o formato estiver ausente ou for inválido.
     """
     formato = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
     if not formato:
@@ -92,11 +96,10 @@ def _validar_senha_primeiro_acesso(login: str, senha: str) -> None:
 
     sufixo = login[-_TAMANHO_SUFIXO_LOGIN:].zfill(_TAMANHO_SUFIXO_LOGIN)
     senha_esperada = formato.format(sufixo_login=sufixo)
-    if not compare_digest(
+    return compare_digest(
         senha.encode(errors="surrogatepass"),
         senha_esperada.encode(errors="surrogatepass"),
-    ):
-        raise AutenticacaoError("credenciais_invalidas")
+    )
 
 
 def _cadastrar_primeiro_acesso(
@@ -108,7 +111,8 @@ def _cadastrar_primeiro_acesso(
     usuario_eol = clientes.obter_usuario_eol(login)
     if usuario_eol is None:
         raise AutenticacaoError("credenciais_invalidas")
-    _validar_senha_primeiro_acesso(login, senha)
+    if not _senha_eh_padrao(login, senha):
+        raise AutenticacaoError("credenciais_invalidas")
     try:
         conta = provedor.criar_usuario(
             login=login,
@@ -125,13 +129,14 @@ def _cadastrar_primeiro_acesso(
         return _autenticar_conta_existente(
             provedor, conta_existente, login, senha, candidato_externo=False
         )
-    if not conta.ativo or not conta.precisa_atualizar_senha:
+    if not conta.ativo:
         raise AutenticacaoError("integracao")
     return DadosAutenticacao(
         usuario_id=_obter_id_coresso(conta),
         codigo_rf=usuario_eol.rf,
         nome=conta.nome,
-        precisa_atualizar_senha=True,
+        precisa_atualizar_senha=conta.precisa_atualizar_senha,
+        senha_padrao=True,
     )
 
 
@@ -141,7 +146,7 @@ def consultar_dados_conta(
     login: str,
     *,
     candidato_externo: bool,
-    troca_obrigatoria: bool,
+    senha_padrao: bool = False,
 ) -> DadosAutenticacao:
     """Sincroniza o nome e verifica a elegibilidade da conta conhecida.
 
@@ -150,7 +155,7 @@ def consultar_dados_conta(
         conta: Cadastro da conta ativa no provedor.
         login: Login informado na requisição.
         candidato_externo: Indica se a conta exige verificação de vínculo.
-        troca_obrigatoria: Indica se a credencial precisa ser atualizada.
+        senha_padrao: Indica se a senha informada coincide com a padrão.
 
     Returns:
         Dados da conta elegível para o endpoint de autenticação.
@@ -182,7 +187,8 @@ def consultar_dados_conta(
         usuario_id=id_coresso,
         codigo_rf=codigo_rf,
         nome=nome_eol or conta.nome,
-        precisa_atualizar_senha=troca_obrigatoria,
+        precisa_atualizar_senha=conta.precisa_atualizar_senha,
+        senha_padrao=senha_padrao,
     )
 
 
@@ -215,7 +221,7 @@ def _autenticar_conta_existente(
         conta,
         login,
         candidato_externo=candidato_externo,
-        troca_obrigatoria=resultado == "troca_obrigatoria",
+        senha_padrao=_senha_eh_padrao(login, senha),
     )
 
 

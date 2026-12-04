@@ -464,11 +464,11 @@ class ProvedorKeycloak:
         rf: str,
         cpf: str,
     ) -> UsuarioIdentidadeCompatibilidade:
-        """Cria a conta no Keycloak com senha temporária.
+        """Cria a conta no Keycloak com senha definitiva.
 
         Args:
             login: Login do usuário.
-            senha: Senha inicial temporária.
+            senha: Senha inicial da conta.
             nome: Nome completo do usuário.
             email: E-mail cadastrado, quando disponível.
             rf: Registro funcional confirmado no EOL.
@@ -491,12 +491,11 @@ class ProvedorKeycloak:
             "enabled": True,
             "firstName": primeiro_nome,
             "lastName": " ".join(sobrenomes),
-            "requiredActions": [_ATUALIZAR_SENHA],
             "credentials": [
                 {
                     "type": "password",
                     "value": senha,
-                    "temporary": True,
+                    "temporary": False,
                 }
             ],
             "attributes": {

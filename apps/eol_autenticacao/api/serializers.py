@@ -176,7 +176,7 @@ class AutenticarResponseSerializer(AutenticarSemSenhaResponseSerializer):
         serializers.ChoiceField(
             choices=[
                 (0, "OK"),
-                (1, "Troca obrigatória"),
+                (1, "Senha padrão"),
                 (4, "Usuário não encontrado"),
             ]
         )
@@ -185,4 +185,4 @@ class AutenticarResponseSerializer(AutenticarSemSenhaResponseSerializer):
         """Traduz o resultado para os códigos do POST legado."""
         if not dados.ativo:
             return 4
-        return 1 if dados.precisa_atualizar_senha else 0
+        return 1 if dados.senha_padrao else 0

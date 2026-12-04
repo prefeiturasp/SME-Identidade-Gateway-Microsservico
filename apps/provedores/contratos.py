@@ -193,7 +193,7 @@ class ProvedorIdentidade(Protocol):
 
         Args:
             login: Login desejado para a conta.
-            senha: Senha inicial temporária.
+            senha: Senha inicial da conta.
             nome: Nome completo do usuário.
             email: Endereço cadastrado, quando disponível.
             rf: Registro funcional confirmado no EOL.

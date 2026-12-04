@@ -57,7 +57,6 @@ def autenticar(login: str) -> DadosAutenticacao:
             conta,
             login,
             candidato_externo=candidato_externo,
-            troca_obrigatoria=conta.precisa_atualizar_senha,
         )
     except clientes.TempoLimiteConsultaError as erro:
         raise AutenticacaoError("timeout") from erro
