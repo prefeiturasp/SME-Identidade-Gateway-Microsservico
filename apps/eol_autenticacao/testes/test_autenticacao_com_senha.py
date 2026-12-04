@@ -158,6 +158,42 @@ def test_autentica_e_sincroniza_nome(
     integracoes.admin.create_user.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("login", "senha", "status"),
+    [
+        (_RF, _SENHA_INICIAL, 1),
+        (_RF, f" {_SENHA_INICIAL} ", 0),
+        ("abc", "Teste-0abc", 1),
+    ],
+)
+def test_status_compara_senha_padrao_em_conta_sem_acoes(
+    integracoes: MagicMock, login: str, senha: str, status: int
+) -> None:
+    """Usa o login normalizado no padrão e preserva a senha informada."""
+    integracoes.admin.get_users.return_value = [_conta(login)]
+
+    resposta = _requisitar({"login": f" {login} ", "senha": senha})
+
+    assert resposta.status_code == 200
+    assert resposta.json()["status"] == status
+    integracoes.openid.token.assert_called_once_with(login, senha)
+
+
+@pytest.mark.parametrize("formato", [None, "", "Teste-{rf}", "Teste-{"])
+def test_conta_existente_exige_formato_da_senha_padrao(
+    integracoes: MagicMock, settings: Any, formato: str | None
+) -> None:
+    """Retorna a falha técnica legada se o status não puder ser calculado."""
+    settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = formato
+
+    resposta = _requisitar()
+
+    assert resposta.status_code == 400
+    assert resposta.json() == _FALHA_TECNICA
+    integracoes.openid.token.assert_called_once_with(_RF, _SENHA)
+    integracoes.admin.create_user.assert_not_called()
+
+
 @pytest.mark.parametrize("chave", ["", "incorreta"])
 def test_exige_api_key(integracoes: MagicMock, chave: str) -> None:
     """Rejeita a requisição antes de instanciar o cliente do Keycloak."""
@@ -291,16 +327,21 @@ def test_resposta_a_falhas_na_validacao_da_senha(
 
 
 @pytest.mark.parametrize(
-    ("acoes", "status"),
+    ("acoes", "senha", "status_http", "status_autenticacao"),
     [
-        (["UPDATE_PASSWORD"], 200),
-        (["UPDATE_PASSWORD", "VERIFY_EMAIL"], 401),
+        (["UPDATE_PASSWORD"], _SENHA, 200, 0),
+        (["UPDATE_PASSWORD"], _SENHA_INICIAL, 200, 1),
+        (["UPDATE_PASSWORD", "VERIFY_EMAIL"], _SENHA_INICIAL, 401, None),
     ],
 )
-def test_troca_obrigatoria_usa_acoes_da_primeira_consulta(
-    integracoes: MagicMock, acoes: list[str], status: int
+def test_autenticacao_de_conta_com_acoes_pendentes(
+    integracoes: MagicMock,
+    acoes: list[str],
+    senha: str,
+    status_http: int,
+    status_autenticacao: int | None,
 ) -> None:
-    """Confirma a troca no POST com as ações obtidas na busca pelo login."""
+    """Valida a conta com ações pendentes e calcula o status pela senha."""
     integracoes.admin.get_users.return_value = [
         {**_conta(_RF), "requiredActions": acoes}
     ]
@@ -312,15 +353,15 @@ def test_troca_obrigatoria_usa_acoes_da_primeira_consulta(
         ),
     )
 
-    resposta = _requisitar()
+    resposta = _requisitar({"login": _RF, "senha": senha})
 
-    assert resposta.status_code == status
-    if status == 200:
+    assert resposta.status_code == status_http
+    if status_autenticacao is not None:
         assert resposta.json() == {
             "usuarioId": _ID_CORESSO,
             "codigoRf": _RF,
             "nome": _NOME,
-            "status": 1,
+            "status": status_autenticacao,
         }
         integracoes.professores.get.assert_called_once_with(
             _NOME_EOL, params=None
@@ -329,7 +370,7 @@ def test_troca_obrigatoria_usa_acoes_da_primeira_consulta(
     else:
         assert resposta.json() == _CREDENCIAIS_INVALIDAS
         integracoes.professores.get.assert_not_called()
-    integracoes.openid.token.assert_called_once_with(_RF, _SENHA)
+    integracoes.openid.token.assert_called_once_with(_RF, senha)
     integracoes.admin.get_users.assert_called_once_with(
         query={"username": _RF, "exact": True}
     )
@@ -406,7 +447,7 @@ def test_timeout_dos_microsservicos_retorna_erro_legado(
     consulta.assert_called_once()
 
 
-def test_primeiro_acesso_cria_conta_com_senha_temporaria(
+def test_primeiro_acesso_cria_conta_com_senha_definitiva(
     integracoes: MagicMock,
 ) -> None:
     """Provisiona o cadastro confirmado e relê o UUID antes de responder."""
@@ -424,9 +465,8 @@ def test_primeiro_acesso_cria_conta_com_senha_temporaria(
     resposta = _requisitar({"login": _RF, "senha": _SENHA_INICIAL})
 
     assert resposta.status_code == 200
-    admin.create_user.assert_called_once()
-    atributos = admin.create_user.call_args.args[0]["attributes"]
-    id_coresso = atributos["id_coresso"][0]
+    cadastro = admin.create_user.call_args.args[0]
+    id_coresso = cadastro["attributes"]["id_coresso"][0]
     assert UUID(id_coresso).int != 0
     assert resposta.json() == {
         "usuarioId": id_coresso,
@@ -445,12 +485,11 @@ def test_primeiro_acesso_cria_conta_com_senha_temporaria(
                     "firstName": "Maria",
                     "lastName": "de Souza",
                     "email": "maria@example.com",
-                    "requiredActions": ["UPDATE_PASSWORD"],
                     "credentials": [
                         {
                             "type": "password",
                             "value": _SENHA_INICIAL,
-                            "temporary": True,
+                            "temporary": False,
                         }
                     ],
                     "attributes": {
@@ -467,6 +506,16 @@ def test_primeiro_acesso_cria_conta_com_senha_temporaria(
     admin.get_user.assert_called_once()
     integracoes.obter_openid.assert_not_called()
     integracoes.token.get.assert_not_called()
+
+    admin.get_users.return_value = [{**cadastro, "id": _ID_KEYCLOAK}]
+    integracoes.professores.get.return_value = httpx.Response(204)
+
+    novo_login = _requisitar({"login": _RF, "senha": _SENHA_INICIAL})
+
+    assert novo_login.status_code == 200
+    assert novo_login.json() == resposta.json()
+    integracoes.openid.token.assert_called_once_with(_RF, _SENHA_INICIAL)
+    admin.create_user.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -564,7 +613,7 @@ def test_conflito_de_criacao_exige_validar_senha_da_conta_existente(
             "usuarioId": _ID_CORESSO,
             "codigoRf": _RF,
             "nome": _NOME,
-            "status": 0,
+            "status": 1,
         }
         assert integracoes.professores.get.call_args_list == [
             call(_CADASTRO_EOL, params=None),
