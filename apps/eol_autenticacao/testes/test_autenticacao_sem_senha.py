@@ -51,7 +51,7 @@ def integracoes(settings: Any) -> Iterator[MagicMock]:
     }
     with (
         patch(
-            "apps.provedores.keycloak.obter_admin_keycloak",
+            "keycloak.KeycloakAdmin",
             new=dependencias.obter_admin,
         ),
         patch(
@@ -111,7 +111,8 @@ def test_sincroniza_nome_e_retorna_contrato_legado(
         "status": 1,
         "nome": nome,
     }
-    integracoes.obter_admin.assert_called_once_with(max_retries=0)
+    integracoes.obter_admin.assert_called_once()
+    assert integracoes.obter_admin.call_args.kwargs["max_retries"] == 0
     integracoes.admin.get_users.assert_called_once_with(
         query={"username": _RF, "exact": True}
     )

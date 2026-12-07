@@ -27,7 +27,7 @@ from apps.provedores.keycloak import ProvedorKeycloak
         ("usuario@example.com", 3),
     ],
 )
-@patch("apps.provedores.keycloak.obter_admin_keycloak")
+@patch("keycloak.KeycloakAdmin")
 def test_resolve_login_e_consulta_email_com_o_mesmo_cliente(
     obter_admin: MagicMock, login: str, buscas_sem_resultado: int
 ) -> None:
@@ -54,7 +54,8 @@ def test_resolve_login_e_consulta_email_com_o_mesmo_cliente(
 
     consulta.alterar_senha("conta-atual", "NovaSenha123")
 
-    obter_admin.assert_called_once_with(max_retries=0)
+    obter_admin.assert_called_once()
+    assert obter_admin.call_args.kwargs["max_retries"] == 0
     admin.set_user_password.assert_called_once_with(
         user_id="conta-atual", password="NovaSenha123", temporary=False
     )
@@ -63,7 +64,7 @@ def test_resolve_login_e_consulta_email_com_o_mesmo_cliente(
     )
 
 
-@patch("apps.provedores.keycloak.obter_admin_keycloak")
+@patch("keycloak.KeycloakAdmin")
 def test_usuario_e_email_ausentes_nao_sao_falhas_do_provedor(
     obter_admin: MagicMock,
 ) -> None:
@@ -84,7 +85,7 @@ def test_usuario_e_email_ausentes_nao_sao_falhas_do_provedor(
         ("dados", KeycloakGetError("consulta falhou", response_code=503)),
     ],
 )
-@patch("apps.provedores.keycloak.obter_admin_keycloak")
+@patch("keycloak.KeycloakAdmin")
 def test_traduz_falhas_do_sdk_para_o_contrato_da_aplicacao(
     obter_admin: MagicMock, etapa: str, erro: KeycloakError
 ) -> None:
@@ -144,7 +145,7 @@ def test_traduz_falhas_do_sdk_para_o_contrato_da_aplicacao(
         (None, None),
     ],
 )
-@patch("apps.provedores.keycloak.obter_admin_keycloak")
+@patch("keycloak.KeycloakAdmin")
 def test_servico_consulta_dados_com_o_provedor_unificado(
     obter_admin: MagicMock,
     conta: dict[str, Any] | None,
@@ -155,10 +156,11 @@ def test_servico_consulta_dados_com_o_provedor_unificado(
         [conta] if conta is not None else []
     )
     assert consultar_dados_usuario("1234567") == esperado
-    obter_admin.assert_called_once_with(max_retries=0)
+    obter_admin.assert_called_once()
+    assert obter_admin.call_args.kwargs["max_retries"] == 0
 
 
-@patch("apps.provedores.keycloak.obter_admin_keycloak")
+@patch("keycloak.KeycloakAdmin")
 def test_servico_preserva_indisponibilidade_na_consulta_de_dados(
     obter_admin: MagicMock,
 ) -> None:

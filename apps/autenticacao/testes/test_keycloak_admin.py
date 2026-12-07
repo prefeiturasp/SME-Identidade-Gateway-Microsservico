@@ -406,20 +406,20 @@ class TestObterDadosUsuario:
 
 @override_settings(
     KEYCLOAK_URL_SERVIDOR="https://keycloak.local",
-    KEYCLOAK_USUARIO_ADMIN="admin",
-    KEYCLOAK_SENHA_ADMIN="senha",
-    KEYCLOAK_REALM="master",
+    KEYCLOAK_GATEWAY_CLIENT_ID="gateway-m2m-teste",
+    KEYCLOAK_GATEWAY_CLIENT_SECRET="secret-teste",  # NOSONAR
+    KEYCLOAK_REALM="TESTE",
     KEYCLOAK_VERIFICAR_SSL=False,
 )
 class TestObterAdminKeycloak(SimpleTestCase):
-    """Testes de obter_admin_keycloak."""
+    """Testes da autenticação administrativa via Service Account."""
 
     @patch("keycloak.KeycloakAdmin")
     def test_deve_instanciar_keycloak_admin(
         self,
         mock_keycloak_admin: MagicMock,
     ) -> None:
-        """Deve criar o cliente KeycloakAdmin com as configurações."""
+        """Deve criar o cliente administrativo via client_credentials."""
         instancia = MagicMock()
         mock_keycloak_admin.return_value = instancia
 
@@ -429,10 +429,11 @@ class TestObterAdminKeycloak(SimpleTestCase):
 
         mock_keycloak_admin.assert_called_once_with(
             server_url="https://keycloak.local",
-            username="admin",
-            password="senha",  # NOSONAR
-            realm_name="master",
-            user_realm_name="master",
+            client_id="gateway-m2m-teste",
+            client_secret_key="secret-teste",  # NOSONAR
+            grant_type="client_credentials",
+            realm_name="TESTE",
+            user_realm_name="TESTE",
             verify=False,
             max_retries=1,
         )

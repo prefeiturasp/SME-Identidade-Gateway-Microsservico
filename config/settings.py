@@ -114,36 +114,40 @@ AUDIT_MS_TIMEOUT = float(os.getenv("AUDIT_MS_TIMEOUT", "2"))
 API_KEY_AUDIT_MS = os.getenv("API_KEY_AUDIT_MS", "")
 API_KEY_AUDIT_MS_HEADER = os.getenv("API_KEY_AUDIT_MS_HEADER", "X-API-Key")
 
-# Keycloak Admin API — usado nas rotas de gestão de senha/e-mail
-# (recuperação de senha, alteração de senha, alteração de e-mail) e
-# para resolver a conta do usuário (login/dados). Mesmas variáveis de
-# ambiente já usadas no SME-Identidade-ETL, para manter um único
-# padrão de configuração de Keycloak na plataforma.
+# Client M2M dedicado às operações administrativas do Gateway.
+# Utiliza Service Account via client_credentials, com permissões
+# específicas para consulta de identidades, gestão de credenciais
+# e consulta de autorizações.
 KEYCLOAK_URL_SERVIDOR = os.getenv(
     "KEYCLOAK_URL_SERVIDOR", "https://localhost:8080/"
 )
 KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM", "COTIC")
-KEYCLOAK_USUARIO_ADMIN = os.getenv("KEYCLOAK_USUARIO_ADMIN", "admin")
-KEYCLOAK_SENHA_ADMIN = os.getenv("KEYCLOAK_SENHA_ADMIN", "admin")
+KEYCLOAK_GATEWAY_CLIENT_ID = os.getenv("KEYCLOAK_GATEWAY_CLIENT_ID", "")
+KEYCLOAK_GATEWAY_CLIENT_SECRET = os.getenv(
+    "KEYCLOAK_GATEWAY_CLIENT_SECRET", ""
+)
 KEYCLOAK_VERIFICAR_SSL = (
     os.getenv("KEYCLOAK_VERIFICAR_SSL", "true").lower() == "true"
 )
 KEYCLOAK_SUFIXO_CLIENT = os.getenv("KEYCLOAK_SUFIXO_CLIENT", "prod")
 
-# Client OIDC usado para autenticar usuário final via grant type
-# password (LoginView) e como client_id nas required actions de
-# credencial (send_update_account/send_verify_email) — precisa ter
-# "Direct Access Grants" habilitado e existir de fato no realm.
-# auto-servico-qa é o client com os protocol mappers de
-# realm_access/resource_access (roles) configurados — confidencial,
-# exige client_secret. Um client dedicado "identidade-gateway" chegou
-# a ser cogitado para as required actions, mas não existe no realm
-# COTIC de QA (KeycloakPutError: "Client doesn't exist") — reusar o
-# client de login evita depender de um cadastro extra no Keycloak.
-KEYCLOAK_LOGIN_CLIENT_ID = os.getenv(
-    "KEYCLOAK_LOGIN_CLIENT_ID", "auto-servico-qa"
+# Client OIDC dedicado à autenticação dos usuários finais e ao
+# gerenciamento de sessões no Keycloak.
+# Utiliza o fluxo password (Direct Access Grants) para emissão
+# de tokens e o refresh token para encerramento de sessões.
+# Client confidencial, exige client_secret e os protocol mappers
+# de realm_access/resource_access para transporte das roles
+# dos usuários.
+KEYCLOAK_GATEWAY_OIDC_CLIENT_ID = os.getenv(
+    "KEYCLOAK_GATEWAY_OIDC_CLIENT_ID", ""
 )
-KEYCLOAK_LOGIN_CLIENT_SECRET = os.getenv("KEYCLOAK_LOGIN_CLIENT_SECRET", "")
+KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET = os.getenv(
+    "KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET", ""
+)
+
+EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = os.getenv(
+    "EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO"
+)
 
 # SME-Identidade-ETL — destino da gestão de usuário (criação,
 # sincronização, concessão de acesso e consulta de identidade). O
