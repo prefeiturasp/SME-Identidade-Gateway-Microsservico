@@ -116,20 +116,25 @@ A rota utiliza a mesma API Key dos demais endpoints do Gateway.
 ### Fluxo da consulta de permissões
 
 1. Validar o GUID do perfil.
-2. Consultar no Keycloak os módulos e as ações concedidas à role do perfil.
-3. Traduzir esses acessos para os códigos legados pelo catálogo do MS-Token.
+2. Consultar os recursos e as ações concedidas ao perfil no provedor de autorização.
+3. Encaminhar esses acessos ao MS-Token para aplicar as equivalências legadas.
 4. Retornar a lista de códigos ou `204` quando não houver permissões.
 
 Os códigos correspondem aos IDs de `public.modulos`, no EOL DB APOIO.
 O ETL provisiona as concessões do CoreSSO na autorização nativa do Keycloak:
 módulos como resources, ações como scopes e perfis como client roles,
 associadas por policies e permissions. O sistema 1000 identifica o SGP.
-As concessões respeitam a visão do grupo e seu estado ativo. Para este
-contrato, o Gateway considera somente módulos sem pai.
+As concessões respeitam a visão do grupo e seu estado ativo. O Gateway
+valida as policies e encaminha os recursos, seus atributos e os nomes
+das ações, sem convertê-los em módulos ou ações numéricas.
+
+O MS-Token relaciona os atributos de origem aos módulos legados, considera
+somente módulos raiz, converte as ações para os valores do contrato SGP
+e retorna os códigos correspondentes no catálogo.
 
 A consulta administrativa lê as concessões do perfil solicitado, sem avaliar
 ou combinar as roles de uma conta. O MS-Token mantém somente o catálogo
-de códigos do EOL DB APOIO, sem acesso ao Keycloak.
+de códigos do EOL DB APOIO e as equivalências legadas, sem acesso ao provedor.
 
 Durante uma carga incompleta, a consulta retorna `502`. O adaptador também
 rejeita concessões com políticas adicionais ou contextuais, que não podem
