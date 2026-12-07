@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.gestao_usuario",
     "apps.eol_autenticacao_sgp",
     "apps.eol_autenticacao",
+    "apps.eol_autenticacao_sondagem",
 ]
 
 MIDDLEWARE = [
