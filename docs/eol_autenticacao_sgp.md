@@ -132,7 +132,7 @@ O MS-Token relaciona os atributos de origem aos módulos legados, considera
 somente módulos raiz, converte as ações para os valores do contrato SGP
 e retorna os códigos correspondentes no catálogo.
 
-A integração usa `POST /identidade-token/api/v1/autorizacao-sgp/permissoes/`.
+A integração usa `POST /identidade-token/api/v1/autorizacao-sgp/permissoes/traduzir/`.
 
 A consulta administrativa lê as concessões do perfil solicitado, sem avaliar
 ou combinar as roles de uma conta. O MS-Token mantém somente o catálogo

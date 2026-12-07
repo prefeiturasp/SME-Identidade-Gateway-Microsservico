@@ -69,7 +69,7 @@ class TestPermissoesPerfil(SimpleTestCase):
                 assert resposta.json() == [10, 12]
                 fabrica.assert_called_once_with("token")
                 fabrica.return_value.post.assert_called_once_with(
-                    f"{prefixo}/autorizacao-sgp/permissoes/",
+                    f"{prefixo}/autorizacao-sgp/permissoes/traduzir/",
                     payload={"acessos": ACESSOS},
                 )
 

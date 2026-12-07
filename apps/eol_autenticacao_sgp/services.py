@@ -63,7 +63,7 @@ class ServicoPermissoesPerfil:
             if not acessos:
                 return []
             resposta = get_api_client("token").post(
-                f"{prefixo}/autorizacao-sgp/permissoes/",
+                f"{prefixo}/autorizacao-sgp/permissoes/traduzir/",
                 payload={"acessos": acessos},
             )
         except httpx.TimeoutException as erro:
