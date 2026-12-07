@@ -38,7 +38,7 @@ class ConsultaPermissoesPerfilError(Exception):
 
 
 class ServicoPermissoesPerfil:
-    """Consulta as concessões e converte os códigos para o contrato legado."""
+    """Consulta concessões e solicita sua tradução para o contrato legado."""
 
     def carregar(self, perfil: UUID) -> list[int]:
         """Consulta o perfil original do legado sem acessar uma conta.
