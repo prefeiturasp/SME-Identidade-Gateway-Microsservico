@@ -15,5 +15,6 @@ autenticacao_keycloak
 gestao_usuario
 eol_autenticacao
 eol_autenticacao_sgp
+eol_autenticacao_sondagem
 api
 ```
