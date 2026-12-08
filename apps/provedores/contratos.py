@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypedDict
 from uuid import UUID
 
 
@@ -29,13 +29,27 @@ class UsuarioIdentidade:
     cpf: str | None = None
 
 
+class RecursoAutorizacao(TypedDict):
+    """Identificador e atributos de um recurso no provedor de autorização."""
+
+    id: str
+    atributos: dict[str, list[str]]
+
+
+class AcessoAutorizacao(TypedDict):
+    """Ações concedidas sobre um recurso, sem equivalências legadas."""
+
+    recurso: RecursoAutorizacao
+    acoes: list[str]
+
+
 class ProvedorAutorizacao(Protocol):
     """Consulta de concessões por perfil independente do fornecedor."""
 
     def consultar(
         self, perfil: UUID, sistema: int = 1000
-    ) -> list[dict[str, int]]:
-        """Retorna pares normalizados de módulo e ação do perfil."""
+    ) -> list[AcessoAutorizacao]:
+        """Retorna recursos e nomes das ações concedidas ao perfil."""
         ...
 
 

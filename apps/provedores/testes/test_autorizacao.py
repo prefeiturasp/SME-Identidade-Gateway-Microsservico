@@ -10,6 +10,7 @@ from django.test import SimpleTestCase, override_settings
 from keycloak.exceptions import KeycloakError
 
 from apps.provedores.autorizacao import ProvedorAutorizacaoKeycloak, _atributo
+from apps.provedores.contratos import AcessoAutorizacao
 from apps.provedores.excecoes import ProvedorIndisponivelError
 from apps.provedores.fabrica import obter_provedor_autorizacao
 
@@ -77,26 +78,35 @@ class TestAutorizacaoKeycloak(SimpleTestCase):
         }
         self.admin.get_client_authz_resource.return_value = self.resource
 
-    def consultar(self) -> list[dict[str, int]]:
+    def consultar(self) -> list[AcessoAutorizacao]:
         """Executa o adaptador com a API administrativa substituída."""
         with patch(FABRICA, return_value=self.admin):
             return ProvedorAutorizacaoKeycloak().consultar(PERFIL)
 
-    def test_retorna_pares_unicos_e_ordenados(self) -> None:
-        """Converte scopes sem consultar usuário ou avaliar um token UMA."""
+    def test_retorna_recurso_com_nomes_de_acoes_unicos(self) -> None:
+        """Preserva os scopes sem convertê-los em códigos legados."""
         self.admin.get_client_authz_permissions.return_value += [
             {**self.permission, "name": "identidade:acesso:outro:10"},
         ]
         assert self.consultar() == [
-            {"modulo_id": 10, "acao": 1},
-            {"modulo_id": 10, "acao": 4},
+            {
+                "recurso": {
+                    "id": "resource",
+                    "atributos": self.resource["attributes"],
+                },
+                "acoes": ["alterar", "consultar"],
+            }
         ]
         self.admin.get_users.assert_not_called()
 
-    def test_perfil_ausente_inativo_e_modulo_filho(self) -> None:
-        """Restringe o legado aos módulos raiz e ao perfil solicitado."""
+    def test_perfil_ausente_inativo_e_atributos_sem_interpretacao(
+        self,
+    ) -> None:
+        """Mantém a validação do perfil e envia metadados sem filtro legado."""
         self.resource["attributes"]["modulo_raiz"] = ["false"]
-        assert self.consultar() == []
+        assert self.consultar()[0]["recurso"]["atributos"]["modulo_raiz"] == [
+            "false"
+        ]
         self.admin.get_client_roles.return_value[0]["attributes"][
             "identidade.ativo"
         ] = ["false"]
@@ -161,8 +171,9 @@ class TestAutorizacaoKeycloak(SimpleTestCase):
             {"_id": "resource"}
         ]
         self.resource["attributes"]["coresso_sis_id"] = ["176"]
-        with self.assertRaises(ProvedorIndisponivelError):
-            self.consultar()
+        assert self.consultar()[0]["recurso"]["atributos"][
+            "coresso_sis_id"
+        ] == ["176"]
         self.resource["attributes"]["coresso_sis_id"] = ["1000"]
         self.admin.get_client_authz_policy_scopes.return_value = []
         with self.assertRaises(ProvedorIndisponivelError):
@@ -170,6 +181,8 @@ class TestAutorizacaoKeycloak(SimpleTestCase):
         self.admin.get_client_authz_policy_scopes.return_value = [
             {"name": "executar"}
         ]
+        assert self.consultar()[0]["acoes"] == ["executar"]
+        self.admin.get_client_authz_policy_scopes.return_value = [{"name": ""}]
         with self.assertRaises(ProvedorIndisponivelError):
             self.consultar()
 
@@ -178,6 +191,24 @@ class TestAutorizacaoKeycloak(SimpleTestCase):
         final = deepcopy(self.client_kc)
         final["attributes"]["identidade.authz.versao"] = "nova"
         self.admin.get_client.side_effect = [self.client_kc, final]
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.consultar()
+
+    def test_atributos_e_acoes_sem_equivalencia_sao_preservados(self) -> None:
+        """Normaliza a estrutura sem atribuir significado aos metadados."""
+        self.resource["attributes"] = {
+            "externo": "identificador-opaco",
+            "multiplos": ["a", "b"],
+        }
+        assert self.consultar()[0]["recurso"]["atributos"] == {
+            "externo": ["identificador-opaco"],
+            "multiplos": ["a", "b"],
+        }
+        self.resource["attributes"] = None
+        assert self.consultar()[0]["recurso"]["atributos"] == {}
+        self.admin.get_client_authz_policy_scopes.return_value = [
+            {"name": None}
+        ]
         with self.assertRaises(ProvedorIndisponivelError):
             self.consultar()
 

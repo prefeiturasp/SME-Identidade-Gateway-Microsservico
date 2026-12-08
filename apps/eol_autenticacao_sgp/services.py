@@ -38,7 +38,7 @@ class ConsultaPermissoesPerfilError(Exception):
 
 
 class ServicoPermissoesPerfil:
-    """Consulta as concessões e converte os códigos para o contrato legado."""
+    """Consulta concessões e solicita sua tradução para o contrato legado."""
 
     def carregar(self, perfil: UUID) -> list[int]:
         """Consulta o perfil original do legado sem acessar uma conta.
@@ -63,7 +63,7 @@ class ServicoPermissoesPerfil:
             if not acessos:
                 return []
             resposta = get_api_client("token").post(
-                f"{prefixo}/perfis/sgp/permissoes/traduzir/",
+                f"{prefixo}/autorizacao-sgp/permissoes/traduzir/",
                 payload={"acessos": acessos},
             )
         except httpx.TimeoutException as erro:
