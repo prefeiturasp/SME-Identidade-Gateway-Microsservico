@@ -81,8 +81,6 @@ class AutorizacaoSondagemView(APIView):
             dados = autorizar_usuario_sondagem(
                 login, entrada.validated_data["perfil"]
             )
-            if dados is None:
-                return Response(status=status.HTTP_204_NO_CONTENT)
             return Response(AutorizacaoSondagemResponseSerializer(dados).data)
         except AutorizacaoError as erro:
             import traceback
