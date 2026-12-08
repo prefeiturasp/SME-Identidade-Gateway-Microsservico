@@ -21,8 +21,10 @@ from apps.provedores.fabrica import (
 )
 
 _DURACAO_TOKEN_MINUTOS = 180
+
+#Claim de login da microsoft
 _CLAIM_NOME_IDENTIDADE = (
-    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"  # NOSONAR
 )
 
 
