@@ -2,13 +2,11 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import Mock, patch
 from uuid import UUID
 
 import httpx
-import jwt
 import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
@@ -26,9 +24,6 @@ _ROTA = "eol_autenticacao_sondagem:autorizacao_sondagem"
 _LOGIN = "maria.silva"
 _PERFIL = UUID("aaaaaaaa-0000-0000-0000-000000000001")
 _API_KEY = "chave-teste"
-_EMISSOR = "emissor-teste"
-_AUDIENCIA = "sondagem-teste"
-_CHAVE_JWT = "chave-sintetica-para-assinar-tokens-de-teste"
 _FALHA_TECNICA = (
     "Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 )
@@ -49,29 +44,41 @@ _ACESSOS = [
         "acoes": ["consultar"],
     }
 ]
-_TRADUCAO = "/api/v1/autorizacao-sgp/permissoes/sondagem/traduzir/"
+_EMISSAO = "/api/v1/token/sondagem/"
+_PACOTE = {
+    "token": "token-recebido",
+    "dataExpiracaoToken": "2026-08-31T12:00:00Z",
+    "permissoes": [10, 12],
+}
+_ENTRADA = {
+    "id_conta": _CONTA.id,
+    "login": _LOGIN,
+    "nome": _CONTA.nome,
+    "rf": _CONTA.rf,
+    "perfil": str(_PERFIL),
+    "acessos": _ACESSOS,
+}
 _SERVICO = "apps.eol_autenticacao_sondagem.services.autorizacao"
 _CLIENTE = "apps.eol_autenticacao_sondagem.services.clientes.get_api_client"
 
 
 @pytest.fixture
-def integracoes(
-    settings: Any, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Mock]:
-    """Configura a rota e simula os provedores e o cliente do MS-Token."""
+def integracoes(settings: Any) -> Iterator[Mock]:
+    """Configura a rota e simula os provedores e o cliente do MS-Token.
+
+    Args:
+        settings: Configurações do Django isoladas para o teste.
+    """
     settings.API_KEY = _API_KEY
     settings.API_KEY_HEADER = "X-API-Key"
     settings.TOKEN_MS_URL = "https://token.test"
-    monkeypatch.setenv("EOL_JWT_ISSUER", _EMISSOR)
-    monkeypatch.setenv("EOL_JWT_AUDIENCE", _AUDIENCIA)
-    monkeypatch.setenv("EOL_JWT_SIGNING_KEY", _CHAVE_JWT)
 
     dependencias = Mock()
     dependencias.identidade.buscar_usuario_compatibilidade.return_value = (
         _CONTA
     )
     dependencias.autorizacao.consultar.return_value = _ACESSOS
-    dependencias.token.post.return_value = httpx.Response(200, json=[10, 12])
+    dependencias.token.post.return_value = httpx.Response(200, json=_PACOTE)
 
     with (
         patch(
@@ -101,74 +108,42 @@ def _requisitar(
     return APIClient().get(_url(login, perfil), **cabecalhos)
 
 
-@pytest.mark.parametrize(
-    ("permissoes", "roles"),
-    [([], None), ([10], "10"), ([10, 12], ["10", "12"])],
-    ids=["sem-permissoes", "uma-permissao", "varias-permissoes"],
-)
-def test_retorna_token_assinado_e_permissoes(
-    integracoes: Mock, permissoes: list[int], roles: str | list[str] | None
-) -> None:
-    """Preserva os campos e as claims legadas da autorização."""
-    integracoes.token.post.return_value = httpx.Response(200, json=permissoes)
+def test_repassa_pacote_emitido_em_uma_chamada(integracoes: Mock) -> None:
+    """Repassa o pacote recebido sem recalcular a expiração.
 
-    inicio = datetime.now(UTC)
+    Args:
+        integracoes: Provedores e cliente do ms-token simulados.
+    """
     resposta = _requisitar()
-    fim = datetime.now(UTC)
 
     assert resposta.status_code == status.HTTP_200_OK
-    corpo = resposta.json()
-    token = corpo["token"]
-    claims = jwt.decode(
-        token,
-        _CHAVE_JWT,
-        algorithms=["HS256"],
-        audience=_AUDIENCIA,
-        issuer=_EMISSOR,
-    )
-    assert int(inicio.timestamp()) <= claims["nbf"] <= int(fim.timestamp())
-    esperadas: dict[str, object] = {
-        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name": _LOGIN,
-        "login": _LOGIN,
-        "nome": "Maria Silva",
-        "rf": "1234567",
-        "perfil": str(_PERFIL),
-        "iss": _EMISSOR,
-        "aud": _AUDIENCIA,
-        "nbf": claims["nbf"],
-        "exp": claims["nbf"] + 3 * 60 * 60,
-    }
-    if roles is not None:
-        esperadas["roles"] = roles
-    assert claims == esperadas
-
-    expiracao = datetime.fromtimestamp(claims["exp"], UTC)
-    assert corpo == {
-        "token": token,
-        "dataExpiracaoToken": expiracao.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "permissoes": permissoes,
-    }
+    assert resposta.json() == _PACOTE
     integracoes.identidade.buscar_usuario_compatibilidade.assert_called_once_with(
         _LOGIN
     )
     integracoes.autorizacao.consultar.assert_called_once_with(_PERFIL)
     integracoes.obter_cliente.assert_called_once_with("token")
     integracoes.token.post.assert_called_once_with(
-        f"/identidade-token{_TRADUCAO}", payload={"acessos": _ACESSOS}
+        f"/identidade-token{_EMISSAO}", payload=_ENTRADA, tentativa_unica=True
     )
 
 
-def test_traduz_acessos_quando_url_base_inclui_prefixo(
+def test_emite_quando_url_base_inclui_prefixo(
     settings: Any, integracoes: Mock
 ) -> None:
-    """Usa o caminho relativo quando a URL do MS-Token já tem prefixo."""
+    """Usa o caminho relativo quando a URL do MS-Token já tem prefixo.
+
+    Args:
+        settings: Configurações do Django para alterar a URL do ms-token.
+        integracoes: Provedores e cliente do ms-token simulados.
+    """
     settings.TOKEN_MS_URL = "https://token.test/identidade-token/"
 
     resposta = _requisitar()
 
     assert resposta.status_code == status.HTTP_200_OK
     integracoes.token.post.assert_called_once_with(
-        _TRADUCAO, payload={"acessos": _ACESSOS}
+        _EMISSAO, payload=_ENTRADA, tentativa_unica=True
     )
 
 
@@ -250,15 +225,24 @@ def test_falhas_na_consulta_do_perfil(
         httpx.Response(503, text="interno"),
         httpx.Response(200, text="interno"),
         httpx.Response(200, json={"permissoes": [10]}),
-        httpx.Response(200, json=["10"]),
-        httpx.Response(200, json=[True]),
+        httpx.Response(200, json={**_PACOTE, "permissoes": ["10"]}),
+        httpx.Response(200, json={**_PACOTE, "permissoes": [True]}),
+        httpx.Response(
+            200, json={**_PACOTE, "dataExpiracaoToken": "invalida"}
+        ),
+        httpx.Response(200, json={**_PACOTE, "token": ""}),
+        httpx.Response(422, json={"codigo": "outro"}),
     ],
-    ids=["conexao", "timeout", "http", "json", "objeto", "texto", "booleano"],
 )
-def test_falhas_na_traducao_de_permissoes(
+def test_falhas_na_emissao(
     integracoes: Mock, resultado: httpx.Response | Exception
 ) -> None:
-    """Converte falhas do MS-Token na mensagem legada sem emitir o JWT."""
+    """Converte falhas do MS-Token na mensagem legada sem emitir o JWT.
+
+    Args:
+        integracoes: Provedores e cliente do ms-token simulados.
+        resultado: Resposta HTTP ou exceção simulada na chamada de emissão.
+    """
     if isinstance(resultado, Exception):
         integracoes.token.post.side_effect = resultado
     else:
@@ -270,17 +254,18 @@ def test_falhas_na_traducao_de_permissoes(
     assert resposta.json() == _FALHA_TECNICA
 
 
-def test_falha_de_configuracao_da_assinatura(
-    integracoes: Mock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Devolve a mensagem legada quando a chave de assinatura está ausente."""
-    monkeypatch.delenv("EOL_JWT_SIGNING_KEY")
+def test_conta_desativada_durante_emissao(integracoes: Mock) -> None:
+    """Preserva a recusa legada se o gateway negar a confirmação.
 
+    Args:
+        integracoes: Provedores e cliente do ms-token simulados.
+    """
+    integracoes.token.post.return_value = httpx.Response(
+        422, json={"codigo": "conta_invalida"}
+    )
     resposta = _requisitar()
-
     assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-    assert resposta.json() == _FALHA_TECNICA
-    integracoes.token.post.assert_called_once()
+    assert resposta.json() == "Usuário não encontrado."
 
 
 def test_schema_documenta_api_key_e_parametros_de_caminho() -> None:

@@ -125,6 +125,21 @@ class ServiceClientConfigurationTest(SimpleTestCase):
 class ServiceClientRequestTest(SimpleTestCase):
     """Valida a delegação das chamadas HTTP ao Sidecar."""
 
+    def test_post_com_tentativa_unica_nao_repete_apos_timeout(self) -> None:
+        """Um timeout após o envio não deve disparar outra emissão."""
+        svc = _make_token_client()
+        self.addCleanup(svc.close)
+        with (
+            patch.object(
+                httpx.HTTPTransport,
+                "handle_request",
+                side_effect=httpx.ReadTimeout("timeout"),
+            ) as enviar,
+            self.assertRaises(httpx.ReadTimeout),
+        ):
+            svc.post("/token/sondagem/", payload={}, tentativa_unica=True)
+        enviar.assert_called_once()
+
     @patch("apps.core.http_client.build_http_client")
     def test_cria_cliente_token_somente_na_primeira_chamada(
         self,
