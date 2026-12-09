@@ -13,6 +13,19 @@ class TextoSemValorInicial(serializers.CharField):
     """Campo obrigatório exibido sem preenchimento inicial no Swagger."""
 
 
+class ValidarContaRequestSerializer(serializers.Serializer):
+    """Identifica a conta a confirmar no provedor de identidade."""
+
+    id_conta = serializers.CharField()
+    login = serializers.CharField(trim_whitespace=False)
+
+
+class ValidarContaResponseSerializer(serializers.Serializer):
+    """Indica se o login corresponde à conta ativa informada."""
+
+    valida = serializers.BooleanField()
+
+
 class AutenticacaoExternaRequestSerializer(serializers.Serializer):
     """Recebe as credenciais e o sistema da autenticação externa."""
 

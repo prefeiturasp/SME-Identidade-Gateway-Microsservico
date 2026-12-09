@@ -69,7 +69,21 @@ class AutorizacaoSondagemView(APIView):
         },
     )
     def get(self, request: Request, login: str, perfil: str) -> Response:
-        """Gera pacote de autorização do Sondagem compatível com o Legado."""
+        """Gera pacote de autorização do Sondagem compatível com o Legado.
+
+        Args:
+            request: Requisição HTTP recebida pelo gateway.
+            login: Login da conta informado na rota.
+            perfil: UUID do perfil informado na rota.
+
+        Returns:
+            HTTP 200 com o token, sua expiração e os códigos de permissão,
+            ou HTTP 400 com a mensagem legada em caso de falha na autorização.
+
+        Raises:
+            ValidationError: Se o login estiver em branco ou o perfil
+                não for um UUID válido.
+        """
         entrada = AutorizacaoSondagemRequestSerializer(
             data={
                 "login": login,
@@ -83,14 +97,10 @@ class AutorizacaoSondagemView(APIView):
             )
             return Response(AutorizacaoSondagemResponseSerializer(dados).data)
         except AutorizacaoError as erro:
-            import traceback
-            print(traceback.format_exc())
             if recusa := _RECUSAS_AUTORIZACAO.get(erro.motivo):
                 status_http, mensagem = recusa
                 return Response(mensagem, status=status_http)
         except Exception as erro:
-            import traceback
-            print(traceback.print_exc())
             logger.error(
                 "Falha técnica inesperada na autorização do Sondagem (%s).",
                 type(erro).__name__,
