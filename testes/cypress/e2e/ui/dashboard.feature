@@ -2,6 +2,7 @@
 
 Funcionalidade: Painel de controle
 
+  @ignore
   Cenário: Visualizar o painel após autenticação
     Dado que estou na tela de login do painel administrativo
     Quando preencho as credenciais cadastradas

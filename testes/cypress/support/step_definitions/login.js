@@ -1,10 +1,7 @@
 import { Given, When, Then } from "cypress-cucumber-preprocessor/steps";
 
-const getCredential = (name) => {
-  const value = Cypress.env(name);
-  expect(value, `variável ${name} no arquivo .env`)
-    .to.be.a("string")
-    .and.not.be.empty;
+const validarValor = (name, value) => {
+  expect(typeof value === "string" && value !== "", `variável ${name} no arquivo .env`).to.eq(true);
   return value;
 };
 
@@ -22,19 +19,23 @@ const getInputByLabel = (labelText) => {
 };
 
 const fillUsername = () => {
-  getInputByLabel("Usuário")
-    .clear()
-    .type(getCredential("ADMIN_LOGIN"), { log: false });
+  cy.env(["ADMIN_LOGIN"], { log: false }).then(({ ADMIN_LOGIN }) => {
+    getInputByLabel("Usuário")
+      .clear()
+      .type(validarValor("ADMIN_LOGIN", ADMIN_LOGIN), { log: false });
+  });
 };
 
 const fillPassword = () => {
-  getInputByLabel("Senha")
-    .clear()
-    .type(getCredential("ADMIN_PASSWORD"), { log: false });
+  cy.env(["ADMIN_PASSWORD"], { log: false }).then(({ ADMIN_PASSWORD }) => {
+    getInputByLabel("Senha")
+      .clear()
+      .type(validarValor("ADMIN_PASSWORD", ADMIN_PASSWORD), { log: false });
+  });
 };
 
 Given("que estou na tela de login do painel administrativo", () => {
-  const loginUrl = getCredential("ADMIN_URL");
+  const loginUrl = validarValor("ADMIN_URL", Cypress.expose("ADMIN_URL"));
   expect(loginUrl).to.match(/^https?:\/\//);
 
   cy.visit(loginUrl);
