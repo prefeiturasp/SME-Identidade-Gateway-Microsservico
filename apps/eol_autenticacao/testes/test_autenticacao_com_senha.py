@@ -26,7 +26,6 @@ _FORMATO_SENHA_INICIAL = "Teste-{sufixo_login}"
 _SENHA_INICIAL = "Teste-4567"
 _USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
 _CONTRATOS_ATIVOS = f"/api/v1/funcionarios/{_CPF}/contratos-externos-ativos/"
-_FUNCOES_EXTERNAS_ESPERADAS = [1, 2, 3, 7, 18, 33, 48, 49, 51]
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
 _JSON_LEGADO = "application/json-patch+json"
 _FALHA_TECNICA = (
@@ -40,6 +39,13 @@ _DADOS_EOL = {
     "Nome": "  Maria   de Souza  ",
     "FuncoesExternas": [],
 }
+_FUNCOES_EXTERNAS_ESPERADAS = [12, 21]
+_GRUPOS_FUNCOES_EXTERNAS = [
+    {"id": 1, "grupo": 1, "funcao_externa_codigo": 21},
+    {"id": 2, "grupo": 3, "funcao_externa_codigo": 12},
+    {"id": 3, "grupo": 4, "funcao_externa_codigo": 21},
+]
+_GRUPOS = "https://token.test/api/v1/autorizacao-sgp/grupos-funcoes-externas/"
 
 
 @pytest.fixture
@@ -380,9 +386,10 @@ def test_autenticacao_de_conta_com_acoes_pendentes(
     ("perfis", "funcoes_eol", "contratos", "status"),
     [
         ([{"sistema_id": 1000}], [], None, 200),
-        ([], [], [{"cpf": _CPF, "funcao": 7}], 200),
-        ([], [{"Codigo": 42}], [{"cpf": _CPF, "funcao": 7}], 200),
+        ([], [], [{"cpf": _CPF, "funcao": 12}], 200),
+        ([], [{"Codigo": 42}], [{"cpf": _CPF, "funcao": 21}], 200),
         ([], [{"Codigo": 42}], [], 401),
+        ([], [], [{"cpf": _CPF, "funcao": 7}], 400),
     ],
 )
 def test_autentica_externo_com_perfil_ou_contrato_ativo(
@@ -394,9 +401,11 @@ def test_autentica_externo_com_perfil_ou_contrato_ativo(
 ) -> None:
     """Consulta o perfil pelo ID nativo e recorre ao contrato pelo CPF."""
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
-    integracoes.token.get.return_value = httpx.Response(
-        200, json={"perfis": perfis}
-    )
+    integracoes.token.get.side_effect = [
+        httpx.Response(200, json={"perfis": perfis}),
+        httpx.Response(200, json=_GRUPOS_FUNCOES_EXTERNAS),
+    ]
+
     respostas = [
         httpx.Response(
             200,
@@ -421,6 +430,8 @@ def test_autentica_externo_com_perfil_ou_contrato_ativo(
             "nome": _NOME,
             "status": 0,
         }
+    elif status == 400:
+        assert resposta.json() == _FALHA_TECNICA
     else:
         assert resposta.json() == _USUARIO_AUSENTE
     chamadas = [
@@ -429,6 +440,7 @@ def test_autentica_externo_com_perfil_ou_contrato_ativo(
         call.token.get(_PERFIS, params={"sistema_id": 1000}),
     ]
     if contratos is not None:
+        chamadas.append(call.token.get(_GRUPOS, params={}))
         chamadas.append(
             call.professores.get(
                 _CONTRATOS_ATIVOS,
@@ -436,6 +448,8 @@ def test_autentica_externo_com_perfil_ou_contrato_ativo(
             )
         )
     integracoes.assert_has_calls(chamadas)
+
+    assert integracoes.token.get.call_count == (1 if contratos is None else 2)
     assert integracoes.professores.get.call_count == (
         1 if contratos is None else 2
     )
@@ -662,3 +676,66 @@ def test_schema_documenta_api_key_formatos_e_respostas() -> None:
         _JSON_LEGADO,
     }
     assert set(operacao["responses"]) == {"200", "400", "401"}
+
+
+@pytest.mark.parametrize(
+    ("retorno", "status_esperado", "mensagem"),
+    [
+        (
+            httpx.Response(200, json=[]),
+            400,
+            "Nenhuma função externa foi vinculada.",
+        ),
+        (httpx.Response(200, json={}), 400, _FALHA_TECNICA),
+        (httpx.Response(200, json=[{}]), 400, _FALHA_TECNICA),
+        (
+            httpx.Response(200, json=[{"funcao_externa_codigo": True}]),
+            400,
+            _FALHA_TECNICA,
+        ),
+        (httpx.Response(200, text="inválido"), 400, _FALHA_TECNICA),
+        (httpx.Response(200, json=[None]), 400, _FALHA_TECNICA),
+        (
+            httpx.Response(200, json=[{"funcao_externa_codigo": "12"}]),
+            400,
+            _FALHA_TECNICA,
+        ),
+        (httpx.Response(503), 400, _FALHA_TECNICA),
+        (httpx.ConnectError("interno"), 400, _FALHA_TECNICA),
+        (httpx.ReadTimeout("interno"), 400, _FALHA_TECNICA),
+    ],
+)
+def test_funcoes_externas_vazias_ou_com_falha(
+    integracoes: MagicMock,
+    retorno: httpx.Response | Exception,
+    status_esperado: int,
+    mensagem: str,
+) -> None:
+    """Não consulta contratos sem uma lista válida de funções externas.
+
+    Args:
+        integracoes: Mocks do provedor de identidade e dos microsserviços.
+        retorno: Resposta ou exceção simulada na consulta das funções.
+        status_esperado: Código HTTP esperado para o cenário.
+        mensagem: Mensagem de erro esperada no corpo da resposta.
+    """
+    integracoes.admin.get_users.return_value = [_conta(_CPF)]
+
+    integracoes.token.get.side_effect = [
+        httpx.Response(200, json={"perfis": []}),
+        retorno,
+    ]
+
+    resposta = _requisitar({"login": _CPF, "senha": _SENHA})
+
+    assert resposta.status_code == status_esperado
+    assert resposta.json() == mensagem
+
+    assert integracoes.token.get.call_args_list == [
+        call(_PERFIS, params={"sistema_id": 1000}),
+        call(_GRUPOS, params={}),
+    ]
+
+    integracoes.professores.get.assert_called_once_with(
+        _USUARIO_EOL, params={"cpf": _CPF}
+    )

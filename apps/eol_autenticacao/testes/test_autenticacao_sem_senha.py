@@ -20,7 +20,6 @@ _CPF = "01234567890"
 _NOME = "Maria Silva"
 _USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
 _CONTRATOS_ATIVOS = f"/api/v1/funcionarios/{_CPF}/contratos-externos-ativos/"
-_FUNCOES_EXTERNAS_ESPERADAS = [1, 2, 3, 7, 18, 33, 48, 49, 51]
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
 _USUARIO_AUSENTE = "Usuário não encontrado."
 _CREDENCIAIS_INVALIDAS = "Usuário ou senha incorretos."
@@ -29,6 +28,13 @@ _FALHA_TECNICA = (
 )
 _PROJECAO_AUSENTE = {"detail": "Projeção de usuário não encontrada."}
 _DADOS_EOL = {"CodigoRf": _RF, "Cpf": _CPF}
+_FUNCOES_EXTERNAS_ESPERADAS = [12, 21]
+_GRUPOS_FUNCOES_EXTERNAS = [
+    {"id": 1, "grupo": 1, "funcao_externa_codigo": 21},
+    {"id": 2, "grupo": 3, "funcao_externa_codigo": 12},
+    {"id": 3, "grupo": 4, "funcao_externa_codigo": 21},
+]
+_GRUPOS = "https://token.test/api/v1/autorizacao-sgp/grupos-funcoes-externas/"
 
 
 @pytest.fixture
@@ -276,9 +282,19 @@ def test_perfil_no_sgp_dispensa_consulta_de_contrato(
 def test_externo_sem_perfil_e_sem_contrato_ativo(
     integracoes: MagicMock, projecao: httpx.Response
 ) -> None:
-    """Retorna 401 quando o candidato não tem perfil nem contrato ativo."""
+    """Retorna 401 quando o candidato não tem perfil nem contrato ativo.
+
+    Args:
+        integracoes: Mocks do provedor de identidade e dos microsserviços.
+        projecao: Resposta simulada da consulta de perfis no MS Token.
+    """
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
-    integracoes.token.get.return_value = projecao
+
+    integracoes.token.get.side_effect = [
+        projecao,
+        httpx.Response(200, json=_GRUPOS_FUNCOES_EXTERNAS),
+    ]
+
     integracoes.professores.get.side_effect = [
         httpx.Response(
             200,
@@ -303,6 +319,7 @@ def test_externo_sem_perfil_e_sem_contrato_ativo(
                 payload={"firstName": "Nome", "lastName": "Novo"},
             ),
             call.token.get(_PERFIS, params={"sistema_id": 1000}),
+            call.token.get(_GRUPOS, params={}),
             call.professores.get(
                 _CONTRATOS_ATIVOS,
                 params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
@@ -319,6 +336,12 @@ def test_externo_sem_perfil_com_contrato_ativo(
     conta = _conta(_CPF)
     conta["attributes"]["cpf"] = ["999.999.999-99"]
     integracoes.admin.get_users.return_value = [conta]
+
+    integracoes.token.get.side_effect = [
+        httpx.Response(200, json={"perfis": []}),
+        httpx.Response(200, json=_GRUPOS_FUNCOES_EXTERNAS),
+    ]
+
     integracoes.professores.get.side_effect = [
         httpx.Response(204),
         httpx.Response(
@@ -339,6 +362,24 @@ def test_externo_sem_perfil_com_contrato_ativo(
 
     assert resposta.status_code == 200
     assert resposta.json()["usuarioId"] == _ID_CORESSO
+
+    integracoes.assert_has_calls(
+        [
+            call.professores.get(_USUARIO_EOL, params={"cpf": _CPF}),
+            call.token.get(_PERFIS, params={"sistema_id": 1000}),
+            call.token.get(_GRUPOS, params={}),
+            call.professores.get(
+                _CONTRATOS_ATIVOS,
+                params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
+            ),
+        ]
+    )
+
+    assert integracoes.token.get.call_args_list == [
+        call(_PERFIS, params={"sistema_id": 1000}),
+        call(_GRUPOS, params={}),
+    ]
+
     assert integracoes.professores.get.call_args_list == [
         call(_USUARIO_EOL, params={"cpf": _CPF}),
         call(
@@ -357,10 +398,21 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
     conta["attributes"]["cpf"] = ["012.345.678-90"]
     integracoes.admin.get_users.return_value = [conta]
 
+    integracoes.token.get.side_effect = [
+        httpx.Response(200, json={"perfis": []}),
+        httpx.Response(200, json=_GRUPOS_FUNCOES_EXTERNAS),
+    ]
+
     resposta = _requisitar(login)
 
     assert resposta.status_code == 401
     assert resposta.json() == _USUARIO_AUSENTE
+
+    assert integracoes.token.get.call_args_list == [
+        call(_PERFIS, params={"sistema_id": 1000}),
+        call(_GRUPOS, params={}),
+    ]
+
     integracoes.professores.get.assert_not_called()
 
 
@@ -390,7 +442,7 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
         ("contratos", httpx.Response(200, json=[None]), 502),
         (
             "contratos",
-            httpx.Response(200, json=[{"cpf": "99999999999", "funcao": 7}]),
+            httpx.Response(200, json=[{"cpf": "99999999999", "funcao": 12}]),
             502,
         ),
         (
@@ -400,7 +452,7 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
         ),
         (
             "contratos",
-            httpx.Response(200, json=[{"cpf": _CPF, "funcao": 42}]),
+            httpx.Response(200, json=[{"cpf": _CPF, "funcao": 7}]),
             502,
         ),
         ("contratos", httpx.ReadTimeout("interno"), 504),
@@ -422,7 +474,15 @@ def test_falhas_de_integracao_tem_resposta_estavel(
         )
         integracoes.admin.update_user.side_effect = erro
     elif etapa == "contratos":
-        integracoes.professores.get.side_effect = [httpx.Response(204), erro]
+        integracoes.token.get.side_effect = [
+            httpx.Response(200, json={"perfis": []}),
+            httpx.Response(200, json=_GRUPOS_FUNCOES_EXTERNAS),
+        ]
+        integracoes.professores.get.side_effect = [
+            httpx.Response(204),
+            erro,
+        ]
+
     else:
         consulta = (
             integracoes.token.get
@@ -440,3 +500,80 @@ def test_falhas_de_integracao_tem_resposta_estavel(
     assert resposta.json() == _FALHA_TECNICA
     if etapa == "atualizacao":
         integracoes.token.get.assert_not_called()
+
+    elif etapa == "contratos":
+        assert integracoes.token.get.call_args_list == [
+            call(_PERFIS, params={"sistema_id": 1000}),
+            call(_GRUPOS, params={}),
+        ]
+
+        assert integracoes.professores.get.call_args_list == [
+            call(_USUARIO_EOL, params={"cpf": _CPF}),
+            call(
+                _CONTRATOS_ATIVOS,
+                params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
+            ),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("retorno", "status_esperado", "mensagem"),
+    [
+        (
+            httpx.Response(200, json=[]),
+            400,
+            "Nenhuma função externa foi vinculada.",
+        ),
+        (httpx.Response(200, json={}), 502, _FALHA_TECNICA),
+        (httpx.Response(200, json=[{}]), 502, _FALHA_TECNICA),
+        (
+            httpx.Response(200, json=[{"funcao_externa_codigo": True}]),
+            502,
+            _FALHA_TECNICA,
+        ),
+        (httpx.Response(200, text="inválido"), 502, _FALHA_TECNICA),
+        (httpx.Response(200, json=[None]), 502, _FALHA_TECNICA),
+        (
+            httpx.Response(200, json=[{"funcao_externa_codigo": "12"}]),
+            502,
+            _FALHA_TECNICA,
+        ),
+        (httpx.Response(503), 502, _FALHA_TECNICA),
+        (httpx.ConnectError("interno"), 502, _FALHA_TECNICA),
+        (httpx.ReadTimeout("interno"), 504, _FALHA_TECNICA),
+    ],
+)
+def test_funcoes_externas_vazias_ou_com_falha(
+    integracoes: MagicMock,
+    retorno: httpx.Response | Exception,
+    status_esperado: int,
+    mensagem: str,
+) -> None:
+    """Não consulta contratos sem uma lista válida de funções externas.
+
+    Args:
+        integracoes: Mocks do provedor de identidade e dos microsserviços.
+        retorno: Resposta ou exceção simulada na consulta das funções.
+        status_esperado: Código HTTP esperado para o cenário.
+        mensagem: Mensagem de erro esperada no corpo da resposta.
+    """
+    integracoes.admin.get_users.return_value = [_conta(_CPF)]
+
+    integracoes.token.get.side_effect = [
+        httpx.Response(200, json={"perfis": []}),
+        retorno,
+    ]
+
+    resposta = _requisitar(_CPF)
+
+    assert resposta.status_code == status_esperado
+    assert resposta.json() == mensagem
+
+    assert integracoes.token.get.call_args_list == [
+        call(_PERFIS, params={"sistema_id": 1000}),
+        call(_GRUPOS, params={}),
+    ]
+
+    integracoes.professores.get.assert_called_once_with(
+        _USUARIO_EOL, params={"cpf": _CPF}
+    )
