@@ -10,7 +10,7 @@ from django.conf import settings
 from apps.core.api_clients import DomainName, get_api_client
 
 _BUSCAR_USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
-_FORMATO_CPF = re.compile(r"[0-9]{11}")
+_FORMATO_CPF = re.compile(r"\d{11}", re.ASCII)
 _FUNCOES_EXTERNAS = (1, 2, 3, 7, 18, 33, 48, 49, 51)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
 
