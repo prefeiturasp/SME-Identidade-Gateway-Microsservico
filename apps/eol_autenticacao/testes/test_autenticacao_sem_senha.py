@@ -16,9 +16,7 @@ _ID_CORESSO = "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"
 _RF = "1234567"
 _CPF = "01234567890"
 _NOME = "Maria Silva"
-_BASE_PROFESSORES = "/api/v1/professores/funcionarios"
-_NOME_EOL = f"{_BASE_PROFESSORES}/nome-usuario-eol/{_RF}/"
-_FUNCIONARIO_EXTERNO = f"{_BASE_PROFESSORES}/funcionario-externo/{_CPF}/"
+_USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
 _CONTRATOS_ATIVOS = f"/api/v1/funcionarios/{_CPF}/contratos-externos-ativos/"
 _FUNCOES_EXTERNAS_ESPERADAS = [1, 2, 3, 7, 18, 33, 48, 49, 51]
 _PERFIS = f"/identidade-token/api/v1/perfis/{_ID_KEYCLOAK}/"
@@ -28,6 +26,7 @@ _FALHA_TECNICA = (
     "Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 )
 _PROJECAO_AUSENTE = {"detail": "Projeção de usuário não encontrada."}
+_DADOS_EOL = {"CodigoRf": _RF, "Cpf": _CPF}
 
 
 @pytest.fixture
@@ -87,13 +86,18 @@ def _requisitar(login: str, chave: str = "teste") -> Response:
     ("resposta_eol", "nome"),
     [
         (
-            httpx.Response(200, text="  Maria   de \t Souza  "),
+            httpx.Response(
+                200, json={**_DADOS_EOL, "Nome": "  Maria   de \t Souza  "}
+            ),
             "Maria de Souza",
         ),
-        (httpx.Response(200, text=" Maria  Silva "), _NOME),
-        (httpx.Response(200, text="   "), _NOME),
+        (
+            httpx.Response(200, json={**_DADOS_EOL, "Nome": " Maria  Silva "}),
+            _NOME,
+        ),
+        (httpx.Response(200, json={**_DADOS_EOL, "Nome": "   "}), _NOME),
+        (httpx.Response(200, json={**_DADOS_EOL, "Nome": None}), _NOME),
         (httpx.Response(204), _NOME),
-        (httpx.Response(404), _NOME),
     ],
 )
 def test_sincroniza_nome_e_retorna_contrato_legado(
@@ -116,7 +120,9 @@ def test_sincroniza_nome_e_retorna_contrato_legado(
     integracoes.admin.get_users.assert_called_once_with(
         query={"username": _RF, "exact": True}
     )
-    integracoes.professores.get.assert_called_once_with(_NOME_EOL, params=None)
+    integracoes.professores.get.assert_called_once_with(
+        _USUARIO_EOL, params={"codigo_rf": _RF}
+    )
     integracoes.token.get.assert_not_called()
     if nome == _NOME:
         integracoes.admin.update_user.assert_not_called()
@@ -145,7 +151,7 @@ def test_status_reflete_situacao_da_conta(
     assert resposta.json()["status"] == situacao
 
 
-@pytest.mark.parametrize("login", ["maria.silva", "012.345.678-90"])
+@pytest.mark.parametrize("login", [_RF, "maria.silva", "012.345.678-90"])
 def test_usa_login_quando_rf_ausente(
     integracoes: MagicMock, login: str
 ) -> None:
@@ -158,9 +164,12 @@ def test_usa_login_quando_rf_ausente(
 
     assert resposta.status_code == 200
     assert resposta.json()["codigoRf"] == login
-    integracoes.professores.get.assert_called_once_with(
-        f"{_BASE_PROFESSORES}/nome-usuario-eol/{login}/", params=None
-    )
+    if login == _RF:
+        integracoes.professores.get.assert_called_once_with(
+            _USUARIO_EOL, params={"codigo_rf": login}
+        )
+    else:
+        integracoes.professores.get.assert_not_called()
     integracoes.token.get.assert_not_called()
 
 
@@ -233,7 +242,7 @@ def test_perfil_no_sgp_dispensa_consulta_de_contrato(
     settings.TOKEN_MS_URL = url_token
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
     integracoes.professores.get.return_value = httpx.Response(
-        200, json=[{"nome_pessoa": "  Maria   de Souza  "}]
+        200, json={**_DADOS_EOL, "Nome": "  Maria   de Souza  "}
     )
     integracoes.token.get.return_value = httpx.Response(
         200, json={"perfis": [{"sistema_id": 1000}], "contrato_externo": True}
@@ -248,7 +257,7 @@ def test_perfil_no_sgp_dispensa_consulta_de_contrato(
         f"{prefixo}/perfis/{_ID_KEYCLOAK}/", params={"sistema_id": 1000}
     )
     integracoes.professores.get.assert_called_once_with(
-        _FUNCIONARIO_EXTERNO, params=None
+        _USUARIO_EOL, params={"cpf": _CPF}
     )
 
 
@@ -267,7 +276,14 @@ def test_externo_sem_perfil_e_sem_contrato_ativo(
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
     integracoes.token.get.return_value = projecao
     integracoes.professores.get.side_effect = [
-        httpx.Response(200, json=[{"nome_pessoa": "Nome Novo"}]),
+        httpx.Response(
+            200,
+            json={
+                **_DADOS_EOL,
+                "Nome": "Nome Novo",
+                "FuncoesExternas": [{"Codigo": 42}],
+            },
+        ),
         httpx.Response(200, json=[]),
     ]
 
@@ -277,7 +293,7 @@ def test_externo_sem_perfil_e_sem_contrato_ativo(
     assert resposta.json() == _USUARIO_AUSENTE
     integracoes.assert_has_calls(
         [
-            call.professores.get(_FUNCIONARIO_EXTERNO, params=None),
+            call.professores.get(_USUARIO_EOL, params={"cpf": _CPF}),
             call.admin.update_user(
                 user_id=_ID_KEYCLOAK,
                 payload={"firstName": "Nome", "lastName": "Novo"},
@@ -320,7 +336,7 @@ def test_externo_sem_perfil_com_contrato_ativo(
     assert resposta.status_code == 200
     assert resposta.json()["usuarioId"] == _ID_CORESSO
     assert integracoes.professores.get.call_args_list == [
-        call(_FUNCIONARIO_EXTERNO, params=None),
+        call(_USUARIO_EOL, params={"cpf": _CPF}),
         call(
             _CONTRATOS_ATIVOS,
             params={"cd_funcao_externa": _FUNCOES_EXTERNAS_ESPERADAS},
@@ -341,7 +357,7 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
 
     assert resposta.status_code == 401
     assert resposta.json() == _USUARIO_AUSENTE
-    assert integracoes.professores.get.call_count == 1
+    integracoes.professores.get.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -350,7 +366,14 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
         ("keycloak", KeycloakConnectionError("interno"), 502),
         ("atualizacao", KeycloakPutError("interno", response_code=400), 502),
         ("nome", httpx.Response(200, json="interno"), 502),
-        ("nome", httpx.Response(200, json=[{"nome_pessoa": None}]), 502),
+        ("nome", httpx.Response(200, json={**_DADOS_EOL, "Nome": 42}), 502),
+        (
+            "nome",
+            httpx.Response(200, json={**_DADOS_EOL, "Cpf": "outro"}),
+            502,
+        ),
+        ("nome", httpx.Response(404), 502),
+        ("nome", httpx.Response(409), 502),
         ("nome", httpx.Response(503, text="interno"), 502),
         ("nome", httpx.ReadTimeout("interno"), 504),
         ("token", httpx.Response(400, json={"detail": "interno"}), 502),
@@ -391,7 +414,7 @@ def test_falhas_de_integracao_tem_resposta_estavel(
         integracoes.admin.get_users.side_effect = erro
     elif etapa == "atualizacao":
         integracoes.professores.get.return_value = httpx.Response(
-            200, json=[{"nome_pessoa": "Nome Novo"}]
+            200, json={**_DADOS_EOL, "Nome": "Nome Novo"}
         )
         integracoes.admin.update_user.side_effect = erro
     elif etapa == "contratos":
