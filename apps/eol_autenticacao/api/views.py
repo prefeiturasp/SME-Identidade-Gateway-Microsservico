@@ -23,6 +23,8 @@ from apps.eol_autenticacao.api.serializers import (
     AutenticarSemSenhaResponseSerializer,
     RetornoUsuarioExternoSerializer,
     TextoSemValorInicial,
+    ValidarContaRequestSerializer,
+    ValidarContaResponseSerializer,
     ValidarLoginRequestSerializer,
 )
 from apps.eol_autenticacao.services import autenticacao, autenticacao_sem_senha
@@ -33,6 +35,7 @@ from apps.eol_autenticacao.services.autenticao_externa import (
     ServicoAutenticacaoExterna,
     UsuarioExternoNaoEncontradoError,
 )
+from apps.eol_autenticacao.services.consulta_usuario import validar_conta
 from apps.eol_autenticacao.services.recuperacao_senha import (
     RecuperacaoSenhaError,
     alterar,
@@ -40,6 +43,7 @@ from apps.eol_autenticacao.services.recuperacao_senha import (
     solicitar,
     validar,
 )
+from apps.provedores.excecoes import ProvedorIndisponivelError
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +66,45 @@ _ERROS_AUTENTICACAO = {
     "integracao": (status.HTTP_502_BAD_GATEWAY, _ERRO_GERAL),
     "timeout": (status.HTTP_504_GATEWAY_TIMEOUT, _ERRO_GERAL),
 }
+
+
+class ValidarContaView(APIView):
+    """Confirma a identidade da conta para os serviços internos."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["EOL Autenticação"],
+        summary="Confirmar conta ativa no provedor de identidade",
+        request=ValidarContaRequestSerializer,
+        responses={
+            200: ValidarContaResponseSerializer,
+            400: OpenApiResponse(description="Dados da conta inválidos."),
+            401: OpenApiResponse(description="API key ausente ou inválida."),
+            503: OpenApiResponse(description="Provedor indisponível."),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        """Consulta o provedor sem acionar a emissão de tokens.
+
+        Args:
+            request: Requisição com o identificador da conta e o login.
+
+        Returns:
+            HTTP 200 com o campo booleano ``valida``, ou HTTP 503 quando
+            o provedor de identidade está indisponível.
+
+        Raises:
+            ValidationError: Se os campos da requisição forem inválidos.
+        """
+        entrada = ValidarContaRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            valida = validar_conta(**entrada.validated_data)
+        except ProvedorIndisponivelError:
+            return Response(status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"valida": valida})
 
 
 class AlterarSenhaSerializer(serializers.Serializer):

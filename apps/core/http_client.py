@@ -6,6 +6,7 @@ from typing import cast
 
 import httpx
 from sme_sidecar_sdk import CircuitOpenError, build_http_client
+from sme_sidecar_sdk.config import get_settings
 from sme_sidecar_sdk.http import SyncHTTPClient
 
 
@@ -31,13 +32,25 @@ class ServiceClient:
         self._api_key = api_key
         self._api_key_header = api_key_header
         self._client: SyncHTTPClient | None = None
+        self._client_tentativa_unica: SyncHTTPClient | None = None
 
-    def _http_client(self) -> SyncHTTPClient:
+    def _http_client(self, *, tentativa_unica: bool = False) -> SyncHTTPClient:
         """Retorna o cliente HTTP persistente.
 
         Returns:
             Cliente HTTP configurado com resiliência e observabilidade.
         """
+        if tentativa_unica:
+            if self._client_tentativa_unica is None:
+                self._client_tentativa_unica = build_http_client(
+                    self.dominio,
+                    base_url=self.base_url,
+                    follow_redirects=False,
+                    settings=get_settings().model_copy(
+                        update={"retry_enabled": False}
+                    ),
+                )
+            return self._client_tentativa_unica
         if self._client is None:
             self._client = build_http_client(
                 self.dominio,
@@ -96,6 +109,8 @@ class ServiceClient:
         path: str,
         payload: dict | list | str | None = None,
         params: dict | None = None,
+        *,
+        tentativa_unica: bool = False,
     ) -> httpx.Response:
         """Executa uma requisição POST.
 
@@ -103,6 +118,7 @@ class ServiceClient:
             path: Caminho relativo da requisição.
             payload: Corpo JSON enviado na requisição.
             params: Parâmetros de query enviados na requisição.
+            tentativa_unica: Impede reenvio por retry ou redirecionamento.
 
         Returns:
             Resposta HTTP recebida do serviço externo.
@@ -113,7 +129,7 @@ class ServiceClient:
         try:
             return cast(
                 httpx.Response,
-                self._http_client().post(
+                self._http_client(tentativa_unica=tentativa_unica).post(
                     path,
                     headers=self._headers(),
                     json=payload,
@@ -164,6 +180,9 @@ class ServiceClient:
         if self._client is not None:
             self._client.close()
             self._client = None
+        if self._client_tentativa_unica is not None:
+            self._client_tentativa_unica.close()
+            self._client_tentativa_unica = None
 
     def _unavailable_error(
         self,

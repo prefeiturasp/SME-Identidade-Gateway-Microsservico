@@ -25,6 +25,25 @@ def _obter_provedor() -> ProvedorIdentidade:
         raise ConsultaUsuariosIndisponivelError from erro
 
 
+def validar_conta(id_conta: str, login: str) -> bool:
+    """Confirma que o login exato ainda identifica a mesma conta ativa.
+
+    Args:
+        id_conta: Identificador da conta no provedor de identidade.
+        login: Nome de usuário a consultar no provedor.
+
+    Returns:
+        True se a conta encontrada estiver ativa e tiver o ID informado.
+        False se estiver ausente, inativa ou tiver outro ID.
+
+    Raises:
+        ProvedorIndisponivelError: Se o provedor não puder ser carregado
+            ou a consulta da conta falhar.
+    """
+    conta = obter_provedor_identidade().buscar_usuario_por_login(login)
+    return conta is not None and conta.ativo and conta.id == id_conta
+
+
 def existe_email_em_outro_usuario(
     login: str,
     email: str,
