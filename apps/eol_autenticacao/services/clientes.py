@@ -11,7 +11,6 @@ from apps.core.api_clients import DomainName, get_api_client
 
 _BUSCAR_USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
 _FORMATO_CPF = re.compile(r"\d{11}", re.ASCII)
-_FUNCOES_EXTERNAS = (1, 2, 3, 7, 18, 33, 48, 49, 51)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
 
 
@@ -130,15 +129,19 @@ def obter_usuario_eol(
     return usuario
 
 
-def possui_contrato_externo_ativo(cpf: str) -> bool:
+def possui_contrato_externo_ativo(
+    cpf: str, funcoes_externas: list[int]
+) -> bool:
     """Verifica se o CPF tem contrato externo ativo em uma função elegível.
 
     Args:
         cpf: CPF do usuário, com 11 dígitos ASCII e sem pontuação.
+        funcoes_externas: Lista de códigos elegíveis obtidos no MS Token.
 
     Returns:
         True se houver ao menos um contrato elegível. Retorna False se o
-        formato do CPF for inválido ou se a lista de contratos estiver vazia.
+        CPF for inválido, se não houver funções elegíveis ou se a lista de
+        contratos estiver vazia.
 
     Raises:
         TempoLimiteConsultaError: Se a consulta exceder o tempo limite.
@@ -146,12 +149,12 @@ def possui_contrato_externo_ativo(cpf: str) -> bool:
             diferente de 200 ou a resposta for inválida, inclusive se algum
             contrato tiver CPF divergente ou função fora do filtro.
     """
-    if not _FORMATO_CPF.fullmatch(cpf):
+    if not _FORMATO_CPF.fullmatch(cpf) or not funcoes_externas:
         return False
 
     caminho = f"/api/v1/funcionarios/{cpf}/contratos-externos-ativos/"
     resposta = _consultar(
-        "professores", caminho, {"cd_funcao_externa": list(_FUNCOES_EXTERNAS)}
+        "professores", caminho, {"cd_funcao_externa": funcoes_externas}
     )
     if resposta.status_code != 200:
         raise ConsultaServicoError("professores")
@@ -161,7 +164,7 @@ def possui_contrato_externo_ativo(cpf: str) -> bool:
         not isinstance(contrato, dict)
         or contrato.get("cpf") != cpf
         or not _eh_inteiro_json(contrato.get("funcao"))
-        or contrato["funcao"] not in _FUNCOES_EXTERNAS
+        or contrato["funcao"] not in funcoes_externas
         for contrato in contratos
     ):
         raise ConsultaServicoError("professores")
@@ -210,3 +213,34 @@ def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
     ):
         raise ConsultaServicoError("token")
     return any(perfil["sistema_id"] == sistema_id for perfil in perfis)
+
+
+def obter_funcoes_externas() -> list[int]:
+    """Consulta os códigos de funções externas vinculadas no MS Token.
+
+    Returns:
+        Lista de códigos inteiros, únicos e ordenados. Retorna uma lista
+        vazia se nenhuma função externa estiver vinculada.
+
+    Raises:
+        TempoLimiteConsultaError: Se a consulta exceder o tempo limite.
+        ConsultaServicoError: Se houver falha de transporte, status HTTP
+            diferente de 200 ou resposta fora do formato esperado.
+    """
+    url = f"{settings.TOKEN_MS_URL}/api/v1/autorizacao-sgp/grupos-funcoes-externas/"  # noqa: E501
+
+    resposta = _consultar("token", url, {})
+
+    if resposta.status_code != 200:
+        raise ConsultaServicoError("token")
+
+    dados = _ler_json(resposta, "token")
+
+    if not isinstance(dados, list) or any(
+        not isinstance(item, dict)
+        or not _eh_inteiro_json(item.get("funcao_externa_codigo"))
+        for item in dados
+    ):
+        raise ConsultaServicoError("token")
+
+    return sorted({item["funcao_externa_codigo"] for item in dados})

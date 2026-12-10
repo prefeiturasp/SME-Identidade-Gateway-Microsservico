@@ -26,7 +26,11 @@ _TAMANHO_RF = 7
 _TAMANHO_SUFIXO_LOGIN = 4
 
 MotivoFalha = Literal[
-    "credenciais_invalidas", "usuario_nao_encontrado", "integracao", "timeout"
+    "credenciais_invalidas",
+    "usuario_nao_encontrado",
+    "integracao",
+    "timeout",
+    "funcoes_externas_nao_vinculadas",
 ]
 
 
@@ -186,12 +190,16 @@ def consultar_dados_conta(
     if nome_eol and nome_eol != " ".join(conta.nome.split()):
         provedor.alterar_nome(conta.id, nome_eol)
 
-    if (
-        candidato_externo
-        and not clientes.possui_perfil_no_sistema(conta.id, _SISTEMA_SGP)
-        and not clientes.possui_contrato_externo_ativo(login)
+    if candidato_externo and not clientes.possui_perfil_no_sistema(
+        conta.id, _SISTEMA_SGP
     ):
-        raise AutenticacaoError("usuario_nao_encontrado")
+        funcoes_externas = clientes.obter_funcoes_externas()
+
+        if not funcoes_externas:
+            raise AutenticacaoError("funcoes_externas_nao_vinculadas")
+
+        if not clientes.possui_contrato_externo_ativo(login, funcoes_externas):
+            raise AutenticacaoError("usuario_nao_encontrado")
 
     return DadosAutenticacao(
         usuario_id=id_coresso,
