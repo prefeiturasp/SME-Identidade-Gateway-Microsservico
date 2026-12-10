@@ -26,7 +26,11 @@ _TAMANHO_RF = 7
 _TAMANHO_SUFIXO_LOGIN = 4
 
 MotivoFalha = Literal[
-    "credenciais_invalidas", "usuario_nao_encontrado", "integracao", "timeout"
+    "credenciais_invalidas",
+    "usuario_nao_encontrado",
+    "integracao",
+    "timeout",
+    "funcoes_externas_nao_vinculadas",
 ]
 
 
@@ -111,6 +115,8 @@ def _cadastrar_primeiro_acesso(
     usuario_eol = clientes.obter_usuario_eol(login)
     if usuario_eol is None:
         raise AutenticacaoError("credenciais_invalidas")
+    if not usuario_eol.rf or not usuario_eol.cpf or not usuario_eol.nome:
+        raise AutenticacaoError("integracao")
     if not _senha_eh_padrao(login, senha):
         raise AutenticacaoError("credenciais_invalidas")
     try:
@@ -118,7 +124,7 @@ def _cadastrar_primeiro_acesso(
             login=login,
             senha=senha,
             nome=usuario_eol.nome,
-            email=usuario_eol.email,
+            email=None,
             rf=usuario_eol.rf,
             cpf=usuario_eol.cpf,
         )
@@ -127,7 +133,12 @@ def _cadastrar_primeiro_acesso(
         if conta_existente is None:
             raise AutenticacaoError("integracao") from erro
         return _autenticar_conta_existente(
-            provedor, conta_existente, login, senha, candidato_externo=False
+            provedor,
+            conta_existente,
+            login,
+            senha,
+            candidato_externo=False,
+            usuario_eol=usuario_eol,
         )
     if not conta.ativo:
         raise AutenticacaoError("integracao")
@@ -147,6 +158,7 @@ def consultar_dados_conta(
     *,
     candidato_externo: bool,
     senha_padrao: bool = False,
+    usuario_eol: clientes.DadosUsuarioEol | None = None,
 ) -> DadosAutenticacao:
     """Sincroniza o nome e verifica a elegibilidade da conta conhecida.
 
@@ -156,6 +168,7 @@ def consultar_dados_conta(
         login: Login informado na requisição.
         candidato_externo: Indica se a conta exige verificação de vínculo.
         senha_padrao: Indica se a senha informada coincide com a padrão.
+        usuario_eol: Cadastro do usuario no banco legado.
 
     Returns:
         Dados da conta elegível para o endpoint de autenticação.
@@ -168,20 +181,25 @@ def consultar_dados_conta(
     """
     id_coresso = _obter_id_coresso(conta)
     codigo_rf = (conta.rf or "").strip() or login
-    nome_eol = clientes.obter_nome_eol(
-        login if candidato_externo else codigo_rf,
-        candidato_externo=candidato_externo,
-    )
-    nome_eol = " ".join((nome_eol or "").split())
+    if usuario_eol is None:
+        usuario_eol = clientes.obter_usuario_eol(
+            login if candidato_externo else codigo_rf,
+            por_cpf=candidato_externo,
+        )
+    nome_eol = usuario_eol.nome if usuario_eol else None
     if nome_eol and nome_eol != " ".join(conta.nome.split()):
         provedor.alterar_nome(conta.id, nome_eol)
 
-    if (
-        candidato_externo
-        and not clientes.possui_perfil_no_sistema(conta.id, _SISTEMA_SGP)
-        and not clientes.possui_contrato_externo_ativo(login)
+    if candidato_externo and not clientes.possui_perfil_no_sistema(
+        conta.id, _SISTEMA_SGP
     ):
-        raise AutenticacaoError("usuario_nao_encontrado")
+        funcoes_externas = clientes.obter_funcoes_externas()
+
+        if not funcoes_externas:
+            raise AutenticacaoError("funcoes_externas_nao_vinculadas")
+
+        if not clientes.possui_contrato_externo_ativo(login, funcoes_externas):
+            raise AutenticacaoError("usuario_nao_encontrado")
 
     return DadosAutenticacao(
         usuario_id=id_coresso,
@@ -199,6 +217,7 @@ def _autenticar_conta_existente(
     senha: str,
     *,
     candidato_externo: bool,
+    usuario_eol: clientes.DadosUsuarioEol | None = None,
 ) -> DadosAutenticacao:
     """Aplica as regras de conta existente e valida a credencial."""
     if candidato_externo and not conta.ativo:
@@ -222,6 +241,7 @@ def _autenticar_conta_existente(
         login,
         candidato_externo=candidato_externo,
         senha_padrao=_senha_eh_padrao(login, senha),
+        usuario_eol=usuario_eol,
     )
 
 

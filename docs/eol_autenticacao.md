@@ -14,9 +14,9 @@ X-API-Key: <chave-do-gateway>
 O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espaços das extremidades e consulta o username exato no Keycloak, sem diferenciar maiúsculas de minúsculas.
 
 1. O Gateway consulta uma conta habilitada e obtém o UUID público do atributo `id_coresso`, propagado pelo ETL. Este atributo é utilizado no retorno como usuarioID.
-2. O Gateway consulta o nome no MS Professores pelo RF do cadastro, usando o login quando o RF estiver ausente. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
+2. O Gateway consulta o cadastro no MS Professores em `GET /api/v1/professores/servidores/buscar-usuario-eol/`. A consulta usa `codigo_rf` com o RF do Keycloak ou o login na ausência do RF. Para candidatos externos, a consulta usa `cpf` com os 11 dígitos do login. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
 3. Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema `1000` no MS Token. Uma projeção inexistente equivale à ausência de perfis.
-4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos no MS Professores usando o CPF do login com 11 dígitos, filtrando pelas funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` e `51`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
+4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos pelo CPF do login, filtrando pelas funções retornadas pela a consulta no endpoint `GET /identidade-token/api/v1/autorizacao-sgp/grupos-funcoes-externas/`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
 
 O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. O campo `status` indica a situação da conta do CoreSSO. O código `1` indica conta ativa e `5` indica senha expirada, representada pela ação obrigatória `UPDATE_PASSWORD` no Keycloak.
 
@@ -63,14 +63,14 @@ A rota exige a API Key padrão do Gateway, no cabeçalho definido por `API_KEY_H
 
 1. O Gateway busca o username exato no Keycloak, ignorando diferenças de capitalização. Uma conta interna desabilitada retorna `status` igual a `4` antes da validação da senha. Uma conta externa ausente ou desabilitada retorna `401`.
 2. Para a conta habilitada, o Gateway valida a credencial pelo Direct Grant do Keycloak. Para contas que já têm `UPDATE_PASSWORD`, a validação aceita a resposta de configuração pendente se essa for a única ação obrigatória da conta.
-3. Após validar a credencial, o Gateway consulta o nome no MS Professores pelo RF cadastrado, com o login como alternativa. Para um login decimal com mais de sete dígitos, consulta pelo login na rota de funcionário externo. Quando há nome no EOL, normaliza os espaços e sincroniza o nome no Keycloak se houver diferença. Na ausência de nome no EOL, usa o nome do Keycloak.
-4. Para o candidato externo, o Gateway consulta o perfil do SGP (sistema `1000`) no MS Token pelo ID nativo do Keycloak. Sem esse perfil, exige contrato externo ativo para o CPF de 11 dígitos do login em pelo menos uma das funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` ou `51`. Sem vínculo elegível, retorna `401`.
+3. Após validar a credencial, o Gateway consulta o cadastro no mesmo endpoint do MS Professores usado na autenticação sem senha. Quando há nome no EOL, normaliza os espaços e sincroniza o nome no Keycloak se houver diferença. Na ausência de nome no EOL, usa o nome do Keycloak.
+4. Para o candidato externo, o Gateway consulta o perfil do SGP (sistema `1000`) no MS Token pelo ID nativo do Keycloak. Sem esse perfil, aplica o mesmo filtro de contratos externos ativos da autenticação sem senha. Sem vínculo elegível, retorna `401`.
 
 ### Primeiro acesso
 
-Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de `0` a `9`. O MS Professores precisa confirmar o RF no cadastro retornado por `DadosSigpae`. A senha informada precisa corresponder à senha padrão do login.
+Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de `0` a `9`. A consulta ao MS Professores precisa retornar o RF correspondente, o CPF e o nome. A senha informada precisa corresponder à senha padrão do login.
 
-Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, e-mail quando disponível, UUID de compatibilidade e senha definitiva, sem configurar a ação `UPDATE_PASSWORD`. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta pelo login e valida a senha pelo fluxo de conta existente.
+Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, UUID de compatibilidade e senha definitiva, sem configurar a ação `UPDATE_PASSWORD`. A resposta do MS Professores não inclui e-mail. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta no Keycloak, valida a senha e reaproveita o cadastro já retornado pelo MS Professores.
 
 ### Resposta da autenticação com senha
 

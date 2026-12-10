@@ -60,6 +60,10 @@ _RECUSAS_AUTENTICACAO = {
         status.HTTP_401_UNAUTHORIZED,
         "Usuário não encontrado.",
     ),
+    "funcoes_externas_nao_vinculadas": (
+        status.HTTP_400_BAD_REQUEST,
+        "Nenhuma função externa foi vinculada.",
+    ),
 }
 _ERROS_AUTENTICACAO = {
     **_RECUSAS_AUTENTICACAO,
