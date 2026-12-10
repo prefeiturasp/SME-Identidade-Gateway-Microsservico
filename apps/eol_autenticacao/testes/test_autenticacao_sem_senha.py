@@ -1,15 +1,17 @@
 """Testes do fluxo de autenticação sem senha pela rota do Gateway."""
 
 from collections.abc import Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, call, patch
 
 import httpx
 import pytest
 from django.urls import reverse
 from keycloak.exceptions import KeycloakConnectionError, KeycloakPutError
-from rest_framework.response import Response
 from rest_framework.test import APIClient
+
+if TYPE_CHECKING:
+    from rest_framework.response import _MonkeyPatchedResponse
 
 _ID_KEYCLOAK = "338651b8-fc20-46f2-99e0-cffba99efa91"
 _ID_CORESSO = "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"
@@ -73,13 +75,15 @@ def _conta(login: str, ativo: bool = True) -> dict:
     }
 
 
-def _requisitar(login: str, chave: str = "teste") -> Response:
+def _requisitar(login: str, chave: str = "teste") -> "_MonkeyPatchedResponse":
     """Consulta a rota com os dados do cenário."""
     url = reverse(
         "eol_autenticacao:autenticar-sem-senha", kwargs={"login": login}
     )
-    cabecalhos = {"HTTP_X_API_KEY": chave} if chave else {}
-    return APIClient().get(url, **cabecalhos)
+    cliente = APIClient()
+    if chave:
+        cliente.credentials(HTTP_X_API_KEY=chave)
+    return cliente.get(url)
 
 
 @pytest.mark.parametrize(

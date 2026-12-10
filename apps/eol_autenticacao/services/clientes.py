@@ -1,5 +1,6 @@
 """Consultas aos microsserviços usadas na autenticação EOL."""
 
+import re
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
@@ -9,6 +10,7 @@ from django.conf import settings
 from apps.core.api_clients import DomainName, get_api_client
 
 _BUSCAR_USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
+_FORMATO_CPF = re.compile(r"[0-9]{11}")
 _FUNCOES_EXTERNAS = (1, 2, 3, 7, 18, 33, 48, 49, 51)
 _PROJECAO_AUSENTE = "Projeção de usuário não encontrada."
 
@@ -52,6 +54,43 @@ def _ler_json(resposta: httpx.Response, dominio: DomainName) -> object:
         raise ConsultaServicoError(dominio) from erro
 
 
+def _eh_inteiro_json(valor: object) -> bool:
+    """Reconhece inteiros e exclui os booleanos do JSON."""
+    return isinstance(valor, int) and not isinstance(valor, bool)
+
+
+def _parametro_consulta_eol(identificador: str, por_cpf: bool) -> str | None:
+    """Retorna o parâmetro de busca para um identificador válido."""
+    if por_cpf:
+        return "cpf" if _FORMATO_CPF.fullmatch(identificador) else None
+    return "codigo_rf" if 1 <= len(identificador) <= 7 else None
+
+
+def _texto_usuario_eol(valor: object) -> str:
+    """Lê um campo de texto do cadastro EOL, tratando nulo como vazio."""
+    if valor is None:
+        return ""
+    if not isinstance(valor, str):
+        raise ConsultaServicoError("professores")
+    return valor.strip()
+
+
+def _ler_usuario_eol(resposta: httpx.Response) -> DadosUsuarioEol:
+    """Valida e normaliza os campos do cadastro retornado pelo EOL."""
+    dados = _ler_json(resposta, "professores")
+    if not isinstance(dados, dict):
+        raise ConsultaServicoError("professores")
+
+    rf = _texto_usuario_eol(dados.get("CodigoRf"))
+    cpf = _texto_usuario_eol(dados.get("Cpf"))
+    nome = _texto_usuario_eol(dados.get("Nome"))
+    return DadosUsuarioEol(
+        rf=rf or None,
+        cpf=cpf.replace(".", "").replace("-", "") or None,
+        nome=" ".join(nome.split()) or None,
+    )
+
+
 def obter_usuario_eol(
     identificador: str, *, por_cpf: bool = False
 ) -> DadosUsuarioEol | None:
@@ -72,18 +111,9 @@ def obter_usuario_eol(
             inesperado, corpo de resposta inválido ou divergência entre o
             identificador retornado e o consultado.
     """
-    if por_cpf:
-        if (
-            len(identificador) != 11
-            or not identificador.isascii()
-            or not identificador.isdecimal()
-        ):
-            return None
-        parametro = "cpf"
-    else:
-        if not identificador or len(identificador) > 7:
-            return None
-        parametro = "codigo_rf"
+    parametro = _parametro_consulta_eol(identificador, por_cpf)
+    if parametro is None:
+        return None
 
     resposta = _consultar(
         "professores", _BUSCAR_USUARIO_EOL, {parametro: identificador}
@@ -93,29 +123,11 @@ def obter_usuario_eol(
     if resposta.status_code != 200:
         raise ConsultaServicoError("professores")
 
-    dados = _ler_json(resposta, "professores")
-    if not isinstance(dados, dict):
+    usuario = _ler_usuario_eol(resposta)
+    identificador_retornado = usuario.cpf if por_cpf else usuario.rf
+    if identificador_retornado != identificador:
         raise ConsultaServicoError("professores")
-    rf = dados.get("CodigoRf")
-    cpf = dados.get("Cpf")
-    nome = dados.get("Nome")
-    if (
-        (rf is not None and not isinstance(rf, str))
-        or (cpf is not None and not isinstance(cpf, str))
-        or (nome is not None and not isinstance(nome, str))
-    ):
-        raise ConsultaServicoError("professores")
-
-    rf = (rf or "").strip() or None
-    cpf = (cpf or "").strip().replace(".", "").replace("-", "") or None
-    if (cpf if por_cpf else rf) != identificador:
-        raise ConsultaServicoError("professores")
-
-    return DadosUsuarioEol(
-        rf=rf,
-        cpf=cpf,
-        nome=" ".join((nome or "").split()) or None,
-    )
+    return usuario
 
 
 def possui_contrato_externo_ativo(cpf: str) -> bool:
@@ -134,7 +146,7 @@ def possui_contrato_externo_ativo(cpf: str) -> bool:
             diferente de 200 ou a resposta for inválida, inclusive se algum
             contrato tiver CPF divergente ou função fora do filtro.
     """
-    if len(cpf) != 11 or not cpf.isascii() or not cpf.isdecimal():
+    if not _FORMATO_CPF.fullmatch(cpf):
         return False
 
     caminho = f"/api/v1/funcionarios/{cpf}/contratos-externos-ativos/"
@@ -148,7 +160,7 @@ def possui_contrato_externo_ativo(cpf: str) -> bool:
     if not isinstance(contratos, list) or any(
         not isinstance(contrato, dict)
         or contrato.get("cpf") != cpf
-        or type(contrato.get("funcao")) is not int
+        or not _eh_inteiro_json(contrato.get("funcao"))
         or contrato["funcao"] not in _FUNCOES_EXTERNAS
         for contrato in contratos
     ):
@@ -193,7 +205,7 @@ def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
     perfis = dados.get("perfis")
     if not isinstance(perfis, list) or any(
         not isinstance(perfil, dict)
-        or type(perfil.get("sistema_id")) is not int
+        or not _eh_inteiro_json(perfil.get("sistema_id"))
         for perfil in perfis
     ):
         raise ConsultaServicoError("token")

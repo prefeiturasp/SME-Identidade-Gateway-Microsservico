@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, call, patch
 from uuid import UUID
 
@@ -11,8 +11,10 @@ import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
 from keycloak.exceptions import KeycloakAuthenticationError, KeycloakPostError
-from rest_framework.response import Response
 from rest_framework.test import APIClient
+
+if TYPE_CHECKING:
+    from rest_framework.response import _MonkeyPatchedResponse
 
 _ID_KEYCLOAK = "338651b8-fc20-46f2-99e0-cffba99efa91"
 _ID_CORESSO = "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"
@@ -90,18 +92,19 @@ def _requisitar(
     *,
     chave: str = "teste",
     tipo: str = "application/json",
-) -> Response:
+) -> "_MonkeyPatchedResponse":
     """Envia o corpo do cenário à rota pública do Gateway."""
     if corpo is None:
         corpo = {"login": _RF, "senha": _SENHA}
     if isinstance(corpo, dict):
         corpo = json.dumps(corpo)
-    cabecalhos = {"HTTP_X_API_KEY": chave} if chave else {}
-    return APIClient().post(
+    cliente = APIClient()
+    if chave:
+        cliente.credentials(HTTP_X_API_KEY=chave)
+    return cliente.post(
         reverse("eol_autenticacao:autenticar"),
         corpo,
         content_type=tipo,
-        **cabecalhos,
     )
 
 
