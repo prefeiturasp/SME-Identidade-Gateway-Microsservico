@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.gestao_usuario",
     "apps.eol_autenticacao_sgp",
     "apps.eol_autenticacao",
+    "apps.eol_autenticacao_sondagem",
 ]
 
 MIDDLEWARE = [
@@ -143,6 +144,10 @@ KEYCLOAK_GATEWAY_OIDC_CLIENT_ID = os.getenv(
 )
 KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET = os.getenv(
     "KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET", ""
+)
+
+EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = os.getenv(
+    "EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO"
 )
 
 # SME-Identidade-ETL — destino da gestão de usuário (criação,

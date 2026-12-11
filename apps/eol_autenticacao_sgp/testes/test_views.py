@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
 
 _EMAIL = "Email+SGP@Example.com"
-_OBTER_ADMIN = "apps.provedores.keycloak.obter_admin_keycloak"
+_OBTER_ADMIN = "keycloak.KeycloakAdmin"
 
 _SERVICO = "apps.eol_autenticacao_sgp.api.views.ServicoDadosUsuario"
 _NOME_ROTA = "eol-autenticacao-sgp-dados-usuario"

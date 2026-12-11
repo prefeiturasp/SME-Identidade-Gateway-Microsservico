@@ -7,9 +7,8 @@ from uuid import UUID
 from keycloak.exceptions import KeycloakError
 
 from apps.autenticacao.keycloak_admin import obter_admin_keycloak
+from apps.provedores.contratos import AcessoAutorizacao
 from apps.provedores.excecoes import ProvedorIndisponivelError
-
-ACOES = {"consultar": 1, "inserir": 2, "excluir": 3, "alterar": 4}
 
 
 def _atributo(dados: dict[str, Any], nome: str) -> str:
@@ -25,15 +24,16 @@ class ProvedorAutorizacaoKeycloak:
 
     def consultar(
         self, perfil: UUID, sistema: int = 1000
-    ) -> list[dict[str, int]]:
-        """Consulta módulo e ação das permissões administradas pelo ETL.
+    ) -> list[AcessoAutorizacao]:
+        """Consulta recursos e ações das permissões.
 
         Args:
             perfil: GUID original do grupo no CoreSSO.
             sistema: Sistema de origem; o contrato SGP utiliza 1000.
 
         Returns:
-            Pares únicos de módulo e ação dos módulos sem pai.
+            Recursos com seus atributos e nomes das ações concedidas.
+            As equivalências legadas são responsabilidade do consumidor.
 
         Raises:
             ProvedorIndisponivelError: Se a carga estiver incompleta, houver
@@ -53,7 +53,7 @@ class ProvedorAutorizacaoKeycloak:
 
     def _consultar(
         self, admin: Any, perfil: UUID, sistema: int
-    ) -> list[dict[str, int]]:
+    ) -> list[AcessoAutorizacao]:
         """Resolve o client, a role original e suas concessões explícitas."""
         clients = [
             client
@@ -84,13 +84,11 @@ class ProvedorAutorizacaoKeycloak:
         if _atributo(roles[0], "identidade.ativo") == "false":
             return []
         prefixo = f"identidade:acesso:{perfil}:"
-        resultado: set[tuple[int, int]] = set()
+        resultado: list[AcessoAutorizacao] = []
         for permissao in admin.get_client_authz_permissions(client_id):
             if permissao.get("name", "").startswith(prefixo):
-                resultado.update(
-                    self._acessos(
-                        admin, client_id, permissao, roles[0]["id"], sistema
-                    )
+                resultado.append(
+                    self._acessos(admin, client_id, permissao, roles[0]["id"])
                 )
         final = admin.get_client(client_id)
         if _atributo(
@@ -101,10 +99,7 @@ class ProvedorAutorizacaoKeycloak:
             client, "identidade.authz.versao"
         ):
             raise ValueError("Autorizacao alterada durante a consulta.")
-        return [
-            {"modulo_id": modulo, "acao": acao}
-            for modulo, acao in sorted(resultado)
-        ]
+        return sorted(resultado, key=lambda acesso: acesso["recurso"]["id"])
 
     def _validar_politica(
         self, admin: Any, client: str, permissao: dict[str, Any], role_id: str
@@ -135,9 +130,8 @@ class ProvedorAutorizacaoKeycloak:
         client: str,
         permissao: dict[str, Any],
         role: str,
-        sistema: int,
-    ) -> set[tuple[int, int]]:
-        """Seleciona recursos do sistema e traduz scopes em ações neutras."""
+    ) -> AcessoAutorizacao:
+        """Expõe o recurso e suas ações sem interpretar atributos legados."""
         self._validar_politica(admin, client, permissao, role)
         recursos = admin.get_client_authz_policy_resources(
             client, permissao["id"]
@@ -145,10 +139,20 @@ class ProvedorAutorizacaoKeycloak:
         scopes = admin.get_client_authz_policy_scopes(client, permissao["id"])
         if len(recursos) != 1 or not scopes:
             raise ValueError("Concessão sem recurso ou ações.")
-        recurso = admin.get_client_authz_resource(client, recursos[0]["_id"])
-        if _atributo(recurso, "coresso_sis_id") != str(sistema):
-            raise ValueError("Recurso de outro sistema.")
-        if _atributo(recurso, "modulo_raiz") != "true":
-            return set()
-        modulo = int(_atributo(recurso, "coresso_mod_id"))
-        return {(modulo, ACOES[scope["name"]]) for scope in scopes}
+        recurso_id = recursos[0]["_id"]
+        recurso = admin.get_client_authz_resource(client, recurso_id)
+        acoes = [scope["name"] for scope in scopes]
+        if any(not isinstance(acao, str) or not acao for acao in acoes):
+            raise ValueError("Concessão com ações inválidas.")
+        atributos = {
+            nome: (
+                [str(valor) for valor in valores]
+                if isinstance(valores, list)
+                else [str(valores)]
+            )
+            for nome, valores in (recurso.get("attributes") or {}).items()
+        }
+        return {
+            "recurso": {"id": str(recurso_id), "atributos": atributos},
+            "acoes": sorted(set(acoes)),
+        }

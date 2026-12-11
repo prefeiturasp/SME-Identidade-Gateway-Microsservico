@@ -18,6 +18,19 @@ PERFIL = UUID("aaaaaaaa-0000-0000-0000-000000000001")
 BASE = "/identidade-gateway/api/v1/eol-autenticacao-sgp/"
 URL = f"{BASE}CarregarPermissoesPorPerfil/{PERFIL}"
 CLIENTE = "apps.eol_autenticacao_sgp.services.get_api_client"
+ACESSOS = [
+    {
+        "recurso": {
+            "id": "recurso-10",
+            "atributos": {
+                "coresso_sis_id": ["1000"],
+                "coresso_mod_id": ["10"],
+                "modulo_raiz": ["true"],
+            },
+        },
+        "acoes": ["consultar"],
+    }
+]
 
 
 @override_settings(API_KEY="teste", TOKEN_MS_URL="http://token:8000")
@@ -27,7 +40,7 @@ class TestPermissoesPerfil(SimpleTestCase):
     def setUp(self) -> None:
         """Prepara o cliente autenticado do Gateway."""
         self.provedor = Mock()
-        self.provedor.consultar.return_value = [{"modulo_id": 10, "acao": 1}]
+        self.provedor.consultar.return_value = ACESSOS
         substituto = patch(
             "apps.eol_autenticacao_sgp.services.obter_provedor_autorizacao",
             return_value=self.provedor,
@@ -56,8 +69,8 @@ class TestPermissoesPerfil(SimpleTestCase):
                 assert resposta.json() == [10, 12]
                 fabrica.assert_called_once_with("token")
                 fabrica.return_value.post.assert_called_once_with(
-                    f"{prefixo}/perfis/sgp/permissoes/traduzir/",
-                    payload={"acessos": [{"modulo_id": 10, "acao": 1}]},
+                    f"{prefixo}/autorizacao-sgp/permissoes/traduzir/",
+                    payload={"acessos": ACESSOS},
                 )
 
     def test_sem_permissoes_retorna_204(self) -> None:
@@ -114,6 +127,7 @@ class TestPermissoesPerfil(SimpleTestCase):
         casos = [
             (httpx.ConnectError("interno"), 502),
             (httpx.ReadTimeout("interno"), 504),
+            (httpx.Response(400), 502),
             (httpx.Response(401), 502),
             (httpx.Response(500), 502),
             (httpx.Response(200, text="invalido"), 502),

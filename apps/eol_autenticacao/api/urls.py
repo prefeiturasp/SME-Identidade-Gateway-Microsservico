@@ -6,13 +6,18 @@ from apps.eol_autenticacao.api.views import (
     AlterarSenhaView,
     AutenticacaoExternaView,
     AutenticacaoSemSenhaView,
+    AutenticacaoView,
     RecuperarSenhaView,
+    ValidarContaView,
     ValidarTokenView,
 )
 
 app_name = "eol_autenticacao"
 
 urlpatterns = [
+    path("conta/validar/",
+        ValidarContaView.as_view(),
+        name="validar-conta"),
     path(
         "RecuperarSenha/usuario",
         RecuperarSenhaView.as_view(),
@@ -35,5 +40,10 @@ urlpatterns = [
         "AutenticarSemSenha/<str:login>",
         AutenticacaoSemSenhaView.as_view(),
         name="autenticar-sem-senha",
+    ),
+    path(
+        "Autenticar/",
+        AutenticacaoView.as_view(),
+        name="autenticar",
     ),
 ]

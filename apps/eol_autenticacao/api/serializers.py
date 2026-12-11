@@ -1,12 +1,29 @@
 """Contratos de entrada e saída da autenticação legada."""
 
+from typing import Any, cast
+
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from apps.eol_autenticacao.services.autenticacao import DadosAutenticacao
 
 
 @extend_schema_field({"type": "string", "example": ""})
 class TextoSemValorInicial(serializers.CharField):
     """Campo obrigatório exibido sem preenchimento inicial no Swagger."""
+
+
+class ValidarContaRequestSerializer(serializers.Serializer):
+    """Identifica a conta a confirmar no provedor de identidade."""
+
+    id_conta = serializers.CharField()
+    login = serializers.CharField(trim_whitespace=False)
+
+
+class ValidarContaResponseSerializer(serializers.Serializer):
+    """Indica se o login corresponde à conta ativa informada."""
+
+    valida = serializers.BooleanField()
 
 
 class AutenticacaoExternaRequestSerializer(serializers.Serializer):
@@ -110,22 +127,57 @@ class ValidarLoginRequestSerializer(serializers.Serializer):
     )
 
 
-class AutenticarSemSenhaResponseSerializer(serializers.Serializer):
-    """Representa os dados do usuário no contrato de autenticação EOL."""
+class AutenticarRequestSerializer(ValidarLoginRequestSerializer):
+    """Valida as credenciais aceitas pelo POST legado."""
+
+    senha = serializers.CharField(
+        help_text="Senha do usuário.",
+        max_length=100,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+    def to_internal_value(self, data: object) -> dict[str, Any]:
+        """Normaliza os nomes de campos enviados pelo cliente legado."""
+        if isinstance(data, dict):
+            data = data.copy()
+            for campo in ("login", "senha"):
+                legado = campo.capitalize()
+                if campo not in data and legado in data:
+                    data[campo] = data[legado]
+        return cast(dict[str, Any], super().to_internal_value(data))
+
+
+class AutenticarResponseSerializer(serializers.Serializer):
+    """Representa o resultado da autenticação com ou sem senha no EOL."""
 
     usuarioId = serializers.UUIDField(
         source="usuario_id",
         help_text="UUID da conta no CoreSSO.",
     )
-    status = serializers.ChoiceField(
-        choices=[(1, "Ativo"), (5, "Senha expirada")],
-        help_text="Situação no CoreSSO. O código 5 exige atualizar a senha.",
-    )
+    status = serializers.SerializerMethodField()
     nome = serializers.CharField(
         allow_blank=True,
+        allow_null=True,
         help_text="Nome completo do usuário.",
     )
     codigoRf = serializers.CharField(
         source="codigo_rf",
+        allow_null=True,
         help_text="RF cadastrado ou o login quando o RF estiver ausente.",
     )
+
+    @extend_schema_field(
+        serializers.ChoiceField(
+            choices=[
+                (0, "OK"),
+                (1, "Senha padrão"),
+                (4, "Usuário não encontrado"),
+            ]
+        )
+    )
+    def get_status(self, dados: DadosAutenticacao) -> int:
+        """Traduz o resultado para os códigos de autenticação do CoreSSO."""
+        if not dados.ativo:
+            return 4
+        return 1 if dados.senha_padrao else 0

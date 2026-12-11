@@ -8,6 +8,7 @@ from django.test import override_settings
 from keycloak.exceptions import (
     KeycloakConnectionError,
     KeycloakGetError,
+    KeycloakPostError,
     KeycloakPutError,
 )
 
@@ -30,15 +31,16 @@ _ID_CORESSO = "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"
 @pytest.fixture
 def admin() -> Iterator[MagicMock]:
     """Isola a fronteira de rede do adaptador."""
-    with patch("apps.provedores.keycloak.obter_admin_keycloak") as obter:
+    with patch("keycloak.KeycloakAdmin") as obter:
         yield obter.return_value
 
 
 def test_alteracao_nao_habilita_repeticao_de_transporte() -> None:
     """Não repete uma escrita cuja resposta pode ter sido perdida."""
-    with patch("apps.provedores.keycloak.obter_admin_keycloak") as obter:
+    with patch("keycloak.KeycloakAdmin") as obter:
         ProvedorKeycloak().alterar_senha("conta-1", "NovaSenha123")
-    obter.assert_called_once_with(max_retries=0)
+    obter.assert_called_once()
+    assert obter.call_args.kwargs["max_retries"] == 0
 
 
 def test_conta_normalizada_sem_campos_do_sdk(admin: MagicMock) -> None:
@@ -96,9 +98,55 @@ def test_normaliza_id_coresso(
     assert isinstance(conta, UsuarioIdentidadeCompatibilidade)
     assert conta.id == "conta-1"
     assert conta.id_coresso == id_coresso
+    assert conta.acoes_obrigatorias == ()
+    assert not conta.precisa_atualizar_senha
     admin.get_users.assert_called_once_with(
         query={"username": "login", "exact": True}
     )
+
+
+@pytest.mark.parametrize(
+    ("ativo", "acoes", "esperado"),
+    [
+        (True, ["UPDATE_PASSWORD"], "troca_obrigatoria"),
+        (False, ["UPDATE_PASSWORD"], "credencial_rejeitada"),
+        (True, ["UPDATE_PASSWORD", "VERIFY_EMAIL"], "credencial_rejeitada"),
+        (True, ["ACAO_CUSTOMIZADA"], "credencial_rejeitada"),
+        (True, [], "credencial_rejeitada"),
+    ],
+)
+def test_confirma_troca_obrigatoria_pelo_cadastro(
+    admin: MagicMock, ativo: bool, acoes: list[str], esperado: str
+) -> None:
+    """Exige conta ativa com troca de senha como única ação pendente."""
+    admin.get_users.return_value = [
+        {
+            "id": "conta-1",
+            "username": "login",
+            "enabled": ativo,
+            "requiredActions": acoes,
+        }
+    ]
+    provedor = ProvedorKeycloak()
+    conta = provedor.buscar_usuario_compatibilidade("login")
+    assert conta is not None
+    assert conta.acoes_obrigatorias == tuple(acoes)
+    assert conta.precisa_atualizar_senha == ("UPDATE_PASSWORD" in acoes)
+    with patch("keycloak.KeycloakOpenID") as openid:
+        openid.return_value.token.side_effect = KeycloakPostError(
+            response_code=400,
+            response_body=(
+                b'{"error":"invalid_grant",'
+                b'"error_description":"Account is not fully set up"}'
+            ),
+        )
+        resultado = provedor.validar_credenciais(conta, "senha")
+
+    assert resultado == esperado
+    admin.get_users.assert_called_once_with(
+        query={"username": "login", "exact": True}
+    )
+    admin.get_user.assert_not_called()
 
 
 @pytest.mark.parametrize(

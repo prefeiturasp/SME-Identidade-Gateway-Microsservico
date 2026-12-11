@@ -14,17 +14,16 @@ X-API-Key: <chave-do-gateway>
 O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espaços das extremidades e consulta o username exato no Keycloak, sem diferenciar maiúsculas de minúsculas.
 
 1. O Gateway consulta uma conta habilitada e obtém o UUID público do atributo `id_coresso`, propagado pelo ETL. Este atributo é utilizado no retorno como usuarioID.
-2. O Gateway consulta o nome no MS Professores pelo RF do cadastro, usando o login quando o RF estiver ausente. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
+2. O Gateway consulta o cadastro no MS Professores em `GET /api/v1/professores/servidores/buscar-usuario-eol/`. A consulta usa `codigo_rf` com o RF do Keycloak ou o login na ausência do RF. Para candidatos externos, a consulta usa `cpf` com os 11 dígitos do login. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.
 3. Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema `1000` no MS Token. Uma projeção inexistente equivale à ausência de perfis.
-4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos no MS Professores usando o CPF do login com 11 dígitos, filtrando pelas funções `1`, `2`, `3`, `7`, `18`, `33`, `48`, `49` e `51`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
+4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos pelo CPF do login, filtrando pelas funções retornadas pela a consulta no endpoint `GET /identidade-token/api/v1/autorizacao-sgp/grupos-funcoes-externas/`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
 
-O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. O campo `status` indica a situação da conta do CoreSSO. O código `1` indica conta ativa e `5` indica senha expirada, representada pela ação obrigatória `UPDATE_PASSWORD` no Keycloak.
-
+O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. Os dois endpoints usam o campo `status` para indicar o resultado da autenticação. Uma conta elégivel tem `status = 0`, com senha padrão tem `status = 1` e conta inativa tem `status = 4`
 
 ```json
 {
   "usuarioId": "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca",
-  "status": 1,
+  "status": 0,
   "nome": "Maria Silva",
   "codigoRf": "1234567"
 }
@@ -32,11 +31,70 @@ O ID nativo do Keycloak identifica a conta na sincronização de nome e na consu
 
 | HTTP | Comportamento |
 | --- | --- |
-| `200` | Conta elegível com UUID do CoreSSO e situação `1` ou `5`. |
-| `400` | Login inválido. O corpo contém os erros do campo `login`. |
-| `401` | API Key ausente ou inválida (`detail`). Conta inexistente para login que não atende ao critério de externo retorna a string JSON `"Usuário ou senha incorretos."`. Conta desabilitada, candidato externo sem conta ou candidato externo sem perfil no SGP e sem contrato elegível retorna `"Usuário não encontrado."`. |
-| `502` | Falha de integração ou `id_coresso` ausente ou inválido. Retorna a mensagem genérica do legado como string JSON. |
-| `504` | Tempo de espera excedido na chamada HTTP ao MS Token ou ao MS Professores. Retorna a mensagem genérica do legado como string JSON. |
+| `200` | Conta elegível retorna `status: 0` e o UUID do CoreSSO. Conta interna desabilitada retorna `status: 4`, UUID zerado e `null` em `nome` e `codigoRf`. |
+| `400` | Login inválido retorna os erros do campo `login`. A ausência de funções externas vinculadas retorna a mensagem correspondente. Falhas técnicas, incluindo UUID de compatibilidade inválido e timeout, retornam a string JSON `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."`. |
+| `401` | API Key ausente ou inválida retorna um objeto com `detail`. Conta interna ausente retorna `"Usuário ou senha incorretos."`. Conta externa ausente, desabilitada ou sem vínculo elegível retorna `"Usuário não encontrado."`. |
+
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao/Autenticar/`
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao/Autenticar/ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+{
+  "login": "1234567",
+  "senha": "<senha-do-usuario>"
+}
+```
+
+A rota exige a API Key padrão do Gateway, no cabeçalho definido por `API_KEY_HEADER`. Aceita `application/json` e `application/json-patch+json`. Os campos `login` e `senha` são obrigatórios e também podem ser enviados como `Login` e `Senha`. Se as duas grafias de um campo estiverem presentes, a versão em minúsculas tem precedência.
+
+| Campo | Tipo | Validação |
+| --- | --- | --- |
+| `login` | String | Até 20 caracteres após remover os espaços das extremidades. Deve estar preenchido. |
+| `senha` | String | Até 100 caracteres. Deve estar preenchida e é validada com os espaços originais. |
+
+### Autenticação de conta existente
+
+1. O Gateway busca o username exato no Keycloak, ignorando diferenças de capitalização. Uma conta interna desabilitada retorna `status` igual a `4` antes da validação da senha. Uma conta externa ausente ou desabilitada retorna `401`.
+2. Para a conta habilitada, o Gateway valida a credencial pelo Direct Grant do Keycloak. Para contas que já têm `UPDATE_PASSWORD`, a validação aceita a resposta de configuração pendente se essa for a única ação obrigatória da conta.
+3. Após validar a credencial, o Gateway consulta o cadastro no mesmo endpoint do MS Professores usado na autenticação sem senha. Quando há nome no EOL, normaliza os espaços e sincroniza o nome no Keycloak se houver diferença. Na ausência de nome no EOL, usa o nome do Keycloak.
+4. Para o candidato externo, o Gateway consulta o perfil do SGP (sistema `1000`) no MS Token pelo ID nativo do Keycloak. Sem esse perfil, aplica o mesmo filtro de contratos externos ativos da autenticação sem senha. Sem vínculo elegível, retorna `401`.
+
+### Primeiro acesso
+
+Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de `0` a `9`. A consulta ao MS Professores precisa retornar o RF correspondente, o CPF e o nome. A senha informada precisa corresponder à senha padrão do login.
+
+Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, UUID de compatibilidade e senha definitiva, sem configurar a ação `UPDATE_PASSWORD`. A resposta do MS Professores não inclui e-mail. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta no Keycloak, valida a senha e reaproveita o cadastro já retornado pelo MS Professores.
+
+### Resposta da autenticação com senha
+
+```json
+{
+  "usuarioId": "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca",
+  "status": 0,
+  "nome": "Maria Silva",
+  "codigoRf": "1234567"
+}
+```
+
+O campo `usuarioId` contém o UUID do atributo `id_coresso`. O campo `codigoRf` usa o RF cadastrado ou o login quando o RF estiver ausente.
+
+O Gateway gera a senha padrão com o formato `EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO`, que deve conter uma única ocorrência de `{sufixo_login}`. O sufixo contém os últimos quatro caracteres do login, preenchidos com zeros à esquerda quando necessário. Se o formato estiver ausente ou for inválido, o Gateway retorna `400` ao tentar comparar a senha.
+
+| `status` | Situação |
+| --- | --- |
+| `0` | Autenticação concluída com senha diferente da senha padrão. |
+| `1` | Autenticação concluída com a senha padrão, inclusive no primeiro acesso. |
+| `4` | Conta interna desabilitada. `usuarioId` contém `00000000-0000-0000-0000-000000000000`, e `nome` e `codigoRf` são `null`. |
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200` | Retorna o objeto com `usuarioId`, `status`, `nome` e `codigoRf`. |
+| `400` | Erros de campos ou da estrutura do corpo em um objeto de validação. JSON malformado retorna um objeto com `detail`. Falhas de integração, timeouts e outras falhas técnicas retornam a string JSON `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."`. |
+| `401` | API Key ausente ou inválida em um objeto com `detail`. Senha recusada ou primeiro acesso sem cadastro confirmado retorna a string JSON `"Usuário ou senha incorretos."`. Conta externa ausente, desabilitada ou sem vínculo elegível retorna `"Usuário não encontrado."`. |
 
 
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario`

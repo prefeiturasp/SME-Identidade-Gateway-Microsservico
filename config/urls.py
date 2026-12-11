@@ -42,4 +42,8 @@ urlpatterns = [
         f"{API_PREFIX}eol-autenticacao/",
         include("apps.eol_autenticacao.api.urls"),
     ),
+    path(
+        f"{API_PREFIX}eol-autenticacao-sondagem/",
+        include("apps.eol_autenticacao_sondagem.api.urls"),
+    ),
 ]

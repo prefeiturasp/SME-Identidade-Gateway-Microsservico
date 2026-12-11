@@ -5,6 +5,14 @@ class ProvedorIndisponivelError(Exception):
     """Não foi possível concluir ou confirmar a operação no provedor."""
 
 
+class TempoLimiteProvedorError(ProvedorIndisponivelError):
+    """A operação no provedor excedeu o tempo limite."""
+
+
+class ContaJaExisteError(Exception):
+    """O provedor recusou a criação por conflito com um cadastro existente."""
+
+
 class ConsultaUsuariosIndisponivelError(Exception):
     """Não foi possível consultar o provedor de identidade."""
 

@@ -1,6 +1,7 @@
 """Views dos endpoints legados de autenticação."""
 
 import logging
+from collections.abc import Callable
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -18,18 +19,26 @@ from rest_framework.views import APIView
 from apps.autenticacao.api_key import AutenticacaoApiKey
 from apps.eol_autenticacao.api.serializers import (
     AutenticacaoExternaRequestSerializer,
-    AutenticarSemSenhaResponseSerializer,
+    AutenticarRequestSerializer,
+    AutenticarResponseSerializer,
     RetornoUsuarioExternoSerializer,
     TextoSemValorInicial,
+    ValidarContaRequestSerializer,
+    ValidarContaResponseSerializer,
     ValidarLoginRequestSerializer,
 )
-from apps.eol_autenticacao.services import autenticacao_sem_senha
+from apps.eol_autenticacao.services import autenticacao, autenticacao_sem_senha
+from apps.eol_autenticacao.services.autenticacao import (
+    AutenticacaoError,
+    DadosAutenticacao,
+)
 from apps.eol_autenticacao.services.autenticao_externa import (
     CodigoSistemaInvalidoError,
     CredenciaisExternasInvalidasError,
     ServicoAutenticacaoExterna,
     UsuarioExternoNaoEncontradoError,
 )
+from apps.eol_autenticacao.services.consulta_usuario import validar_conta
 from apps.eol_autenticacao.services.recuperacao_senha import (
     RecuperacaoSenhaError,
     alterar,
@@ -37,6 +46,7 @@ from apps.eol_autenticacao.services.recuperacao_senha import (
     solicitar,
     validar,
 )
+from apps.provedores.excecoes import ProvedorIndisponivelError
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +54,59 @@ _ERRO_GERAL = (
     "Houve um comportamento inesperado do sistema. "
     "Por favor, contate a SME."
 )
+_RECUSAS_AUTENTICACAO = {
+    "credenciais_invalidas": (
+        status.HTTP_401_UNAUTHORIZED,
+        "Usuário ou senha incorretos.",
+    ),
+    "usuario_nao_encontrado": (
+        status.HTTP_401_UNAUTHORIZED,
+        "Usuário não encontrado.",
+    ),
+    "funcoes_externas_nao_vinculadas": (
+        status.HTTP_400_BAD_REQUEST,
+        "Nenhuma função externa foi vinculada.",
+    ),
+}
+
+
+class ValidarContaView(APIView):
+    """Confirma a identidade da conta para os serviços internos."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["EOL Autenticação"],
+        summary="Confirmar conta ativa no provedor de identidade",
+        request=ValidarContaRequestSerializer,
+        responses={
+            200: ValidarContaResponseSerializer,
+            400: OpenApiResponse(description="Dados da conta inválidos."),
+            401: OpenApiResponse(description="API key ausente ou inválida."),
+            503: OpenApiResponse(description="Provedor indisponível."),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        """Consulta o provedor sem acionar a emissão de tokens.
+
+        Args:
+            request: Requisição com o identificador da conta e o login.
+
+        Returns:
+            HTTP 200 com o campo booleano ``valida``, ou HTTP 503 quando
+            o provedor de identidade está indisponível.
+
+        Raises:
+            ValidationError: Se os campos da requisição forem inválidos.
+        """
+        entrada = ValidarContaRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            valida = validar_conta(**entrada.validated_data)
+        except ProvedorIndisponivelError:
+            return Response(status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({"valida": valida})
 
 
 class AlterarSenhaSerializer(serializers.Serializer):
@@ -288,6 +351,53 @@ class AutenticacaoExternaView(APIView):
         return Response(serializer.data, status=200)
 
 
+_RESPOSTAS_AUTENTICACAO = {
+    200: AutenticarResponseSerializer,
+    400: OpenApiResponse(
+        {"oneOf": [{"type": "object"}, {"type": "string"}]},
+        description=(
+            "Entrada inválida (objeto de validação ou detail). Ausência de "
+            "funções externas vinculadas ou falha técnica, inclusive timeout "
+            "(mensagem em string JSON)."
+        ),
+    ),
+    401: OpenApiResponse(
+        {
+            "oneOf": [
+                {"type": "string"},
+                {
+                    "type": "object",
+                    "properties": {"detail": {"type": "string"}},
+                    "required": ["detail"],
+                },
+            ]
+        },
+        description=(
+            "API Key ausente ou inválida (detail). Credenciais rejeitadas, "
+            "conta ausente ou conta externa inelegível (string JSON)."
+        ),
+    ),
+}
+
+
+def _responder_autenticacao(
+    autenticar: Callable[..., DadosAutenticacao], *argumentos: str
+) -> Response:
+    """Aplica o contrato de resposta do EOL aos dois fluxos."""
+    try:
+        dados = autenticar(*argumentos)
+        return Response(AutenticarResponseSerializer(dados).data)
+    except AutenticacaoError as erro:
+        status_http, mensagem = _RECUSAS_AUTENTICACAO.get(
+            erro.motivo, (status.HTTP_400_BAD_REQUEST, _ERRO_GERAL)
+        )
+        return Response(mensagem, status=status_http)
+    except Exception as erro:
+        logger.error(
+            "Falha inesperada na autenticação EOL (%s).", type(erro).__name__
+        )
+        return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)
+
 
 class AutenticacaoSemSenhaView(APIView):
     """Disponibiliza os dados da conta elegível à autenticação sem senha."""
@@ -295,34 +405,12 @@ class AutenticacaoSemSenhaView(APIView):
     authentication_classes = [AutenticacaoApiKey]
     permission_classes = [IsAuthenticated]
 
-    _FALHA_TECNICA = (
-        "Houve um comportamento inesperado do sistema. "
-        "Por favor, contate a SME."
-    )
-    _ERROS = {
-        "credenciais_invalidas": (
-            status.HTTP_401_UNAUTHORIZED,
-            "Usuário ou senha incorretos.",
-        ),
-        "usuario_nao_encontrado": (
-            status.HTTP_401_UNAUTHORIZED,
-            "Usuário não encontrado.",
-        ),
-        "integracao": (
-            status.HTTP_502_BAD_GATEWAY,
-            _FALHA_TECNICA,
-        ),
-        "timeout": (
-            status.HTTP_504_GATEWAY_TIMEOUT,
-            _FALHA_TECNICA,
-        ),
-    }
-
     @extend_schema(
         summary="Consultar dados para autenticação sem senha",
         description=(
             "Retorna os dados da conta elegível e atualiza seu nome cadastral "
-            "quando o EOL tem um nome diferente."
+            "quando o EOL tem um nome diferente. O status é 0 para conta "
+            "elegível e 4 para conta interna desabilitada."
         ),
         parameters=[
             OpenApiParameter(
@@ -332,48 +420,49 @@ class AutenticacaoSemSenhaView(APIView):
                 description="Login cadastrado no Keycloak (RF ou CPF).",
             ),
         ],
-        responses={
-            200: AutenticarSemSenhaResponseSerializer,
-            400: OpenApiResponse(
-                OpenApiTypes.OBJECT, description="Login inválido."
-            ),
-            401: OpenApiResponse(
-                {
-                    "oneOf": [
-                        {"type": "string"},
-                        {
-                            "type": "object",
-                            "properties": {"detail": {"type": "string"}},
-                            "required": ["detail"],
-                        },
-                    ]
-                },
-                description=(
-                    "API Key ausente ou inválida (detail). "
-                    "Conta ausente, desabilitada ou sem vínculo elegível "
-                    "(mensagem legada em string JSON)."
-                ),
-            ),
-            502: OpenApiResponse(
-                OpenApiTypes.STR,
-                description="Falha de integração ou id_coresso inválido.",
-            ),
-            504: OpenApiResponse(
-                OpenApiTypes.STR,
-                description="Tempo de espera do microsserviço excedido.",
-            ),
-        },
+        responses=_RESPOSTAS_AUTENTICACAO,
         tags=["EOL Autenticação"],
     )
     def get(self, request: Request, login: str) -> Response:
         """Valida o login da rota e retorna o resultado da consulta."""
         entrada = ValidarLoginRequestSerializer(data={"login": login})
         entrada.is_valid(raise_exception=True)
-        try:
-            dados = autenticacao_sem_senha.autenticar(
-                entrada.validated_data["login"]
-            )
-        except autenticacao_sem_senha.AutenticacaoSemSenhaError as erro:
-            status_http, mensagem = self._ERROS[erro.motivo]
-            return Response(mensagem, status=status_http)
-        return Response(AutenticarSemSenhaResponseSerializer(dados).data)
+        return _responder_autenticacao(
+            autenticacao_sem_senha.autenticar, entrada.validated_data["login"]
+        )
+
+
+class AutenticacaoView(APIView):
+    """Valida credenciais e consulta ou provisiona a conta EOL."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, JSONLegadoParser]
+
+    @extend_schema(
+        summary="Autenticar usuário EOL",
+        description=(
+            "Valida a senha, retorna os dados da conta elegível e atualiza "
+            "seu nome cadastral. No primeiro acesso, cadastra servidores "
+            "confirmados no EOL mediante validação da senha inicial."
+        ),
+        request=AutenticarRequestSerializer,
+        responses=_RESPOSTAS_AUTENTICACAO,
+        tags=["EOL Autenticação"],
+    )
+    def post(self, request: Request) -> Response:
+        """Valida o corpo da requisição e apresenta o resultado para o SGP.
+
+        Args:
+            request: Requisição com as credenciais da conta.
+
+        Returns:
+            Dados de autenticação ou a resposta de erro do contrato legado.
+        """
+        entrada = AutenticarRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return _responder_autenticacao(
+            autenticacao.autenticar,
+            entrada.validated_data["login"],
+            entrada.validated_data["senha"],
+        )
