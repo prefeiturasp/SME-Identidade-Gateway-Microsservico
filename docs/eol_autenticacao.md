@@ -18,13 +18,12 @@ O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espa
 3. Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema `1000` no MS Token. Uma projeção inexistente equivale à ausência de perfis.
 4. Sem perfil no sistema `1000`, o Gateway consulta os contratos externos ativos pelo CPF do login, filtrando pelas funções retornadas pela a consulta no endpoint `GET /identidade-token/api/v1/autorizacao-sgp/grupos-funcoes-externas/`. A conta precisa de pelo menos um contrato ativo em uma dessas funções.
 
-O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. O campo `status` indica a situação da conta do CoreSSO. O código `1` indica conta ativa e `5` indica senha expirada, representada pela ação obrigatória `UPDATE_PASSWORD` no Keycloak.
-
+O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. Os dois endpoints usam o campo `status` para indicar o resultado da autenticação. Uma conta elégivel tem `status = 0`, com senha padrão tem `status = 1` e conta inativa tem `status = 4`
 
 ```json
 {
   "usuarioId": "ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca",
-  "status": 1,
+  "status": 0,
   "nome": "Maria Silva",
   "codigoRf": "1234567"
 }
@@ -32,11 +31,9 @@ O ID nativo do Keycloak identifica a conta na sincronização de nome e na consu
 
 | HTTP | Comportamento |
 | --- | --- |
-| `200` | Conta elegível com UUID do CoreSSO e situação `1` ou `5`. |
-| `400` | Login inválido. O corpo contém os erros do campo `login`. |
-| `401` | API Key ausente ou inválida (`detail`). Conta inexistente para login que não atende ao critério de externo retorna a string JSON `"Usuário ou senha incorretos."`. Conta desabilitada, candidato externo sem conta ou candidato externo sem perfil no SGP e sem contrato elegível retorna `"Usuário não encontrado."`. |
-| `502` | Falha de integração ou `id_coresso` ausente ou inválido. Retorna a mensagem genérica do legado como string JSON. |
-| `504` | Tempo de espera excedido na chamada HTTP ao MS Token ou ao MS Professores. Retorna a mensagem genérica do legado como string JSON. |
+| `200` | Conta elegível retorna `status: 0` e o UUID do CoreSSO. Conta interna desabilitada retorna `status: 4`, UUID zerado e `null` em `nome` e `codigoRf`. |
+| `400` | Login inválido retorna os erros do campo `login`. A ausência de funções externas vinculadas retorna a mensagem correspondente. Falhas técnicas, incluindo UUID de compatibilidade inválido e timeout, retornam a string JSON `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."`. |
+| `401` | API Key ausente ou inválida retorna um objeto com `detail`. Conta interna ausente retorna `"Usuário ou senha incorretos."`. Conta externa ausente, desabilitada ou sem vínculo elegível retorna `"Usuário não encontrado."`. |
 
 
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao/Autenticar/`

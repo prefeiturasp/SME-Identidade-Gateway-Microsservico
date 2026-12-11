@@ -38,24 +38,39 @@ class AutenticacaoError(Exception):
     """Impede a autenticação pelo motivo informado."""
 
     def __init__(self, motivo: MotivoFalha) -> None:
+        """Registra a causa da falha de autenticação.
+
+        Args:
+            motivo: Código que identifica a causa da falha.
+        """
         self.motivo = motivo
         super().__init__(motivo)
 
 
 @dataclass(frozen=True, slots=True)
 class DadosAutenticacao:
-    """Dados da conta e situação da credencial para os endpoints EOL."""
+    """Dados da conta e resultado da autenticação para os endpoints EOL."""
 
     usuario_id: UUID
     codigo_rf: str | None
     nome: str | None
-    precisa_atualizar_senha: bool
     ativo: bool = True
     senha_padrao: bool = False
 
 
 def eh_candidato_externo(login: str) -> bool:
-    """Identifica o login decimal mais longo que um RF, conforme o legado."""
+    """Classifica o login segundo a regra legada de candidato externo.
+
+    Args:
+        login: Login a classificar.
+
+    Returns:
+        True se o login contiver apenas dígitos decimais e tiver mais de
+        sete caracteres. Caso contrário, retorna False.
+
+    Raises:
+        Nenhuma exceção para entradas do tipo str.
+    """
     return len(login) > _TAMANHO_RF and login.isdecimal()
 
 
@@ -146,7 +161,6 @@ def _cadastrar_primeiro_acesso(
         usuario_id=_obter_id_coresso(conta),
         codigo_rf=usuario_eol.rf,
         nome=conta.nome,
-        precisa_atualizar_senha=conta.precisa_atualizar_senha,
         senha_padrao=True,
     )
 
@@ -168,15 +182,21 @@ def consultar_dados_conta(
         login: Login informado na requisição.
         candidato_externo: Indica se a conta exige verificação de vínculo.
         senha_padrao: Indica se a senha informada coincide com a padrão.
-        usuario_eol: Cadastro do usuario no banco legado.
+        usuario_eol: Cadastro do usuário no EOL. Se omitido, a função
+            consulta o EOL pelo CPF do candidato externo ou pelo RF.
 
     Returns:
         Dados da conta elegível para o endpoint de autenticação.
 
     Raises:
-        AutenticacaoError: Se o UUID for inválido ou faltar vínculo externo.
+        AutenticacaoError: Se o identificador do provedor estiver ausente,
+            o UUID de compatibilidade for inválido ou zerado, ou o candidato
+            externo sem perfil no SGP não atender às regras de elegibilidade
+            (funções externas vinculadas e contrato ativo em uma delas).
         AlteracaoNomeRejeitadaError: Se o provedor rejeitar o nome.
+        TempoLimiteProvedorError: Se a atualização do nome exceder o prazo.
         ProvedorIndisponivelError: Se a sincronização do nome falhar.
+        clientes.TempoLimiteConsultaError: Se uma consulta exceder o prazo.
         clientes.ConsultaServicoError: Se falhar uma consulta de integração.
     """
     id_coresso = _obter_id_coresso(conta)
@@ -205,8 +225,28 @@ def consultar_dados_conta(
         usuario_id=id_coresso,
         codigo_rf=codigo_rf,
         nome=nome_eol or conta.nome,
-        precisa_atualizar_senha=conta.precisa_atualizar_senha,
         senha_padrao=senha_padrao,
+    )
+
+
+def tratar_conta_inativa(*, candidato_externo: bool) -> DadosAutenticacao:
+    """Retorna o resultado legado de conta inativa ou recusa o externo.
+
+    Args:
+        candidato_externo: Indica se o login foi classificado como externo.
+
+    Returns:
+        DadosAutenticacao da conta interna com ativo=False, UUID zerado
+        e campos codigo_rf e nome iguais a None.
+
+    Raises:
+        AutenticacaoError: Se o candidato for externo, com o motivo
+            "usuario_nao_encontrado".
+    """
+    if candidato_externo:
+        raise AutenticacaoError("usuario_nao_encontrado")
+    return DadosAutenticacao(
+        usuario_id=UUID(int=0), codigo_rf=None, nome=None, ativo=False
     )
 
 
@@ -220,16 +260,8 @@ def _autenticar_conta_existente(
     usuario_eol: clientes.DadosUsuarioEol | None = None,
 ) -> DadosAutenticacao:
     """Aplica as regras de conta existente e valida a credencial."""
-    if candidato_externo and not conta.ativo:
-        raise AutenticacaoError("usuario_nao_encontrado")
     if not conta.ativo:
-        return DadosAutenticacao(
-            usuario_id=UUID(int=0),
-            codigo_rf=None,
-            nome=None,
-            precisa_atualizar_senha=False,
-            ativo=False,
-        )
+        return tratar_conta_inativa(candidato_externo=candidato_externo)
 
     resultado = provedor.validar_credenciais(conta, senha)
     if resultado == "credencial_rejeitada":
@@ -256,7 +288,9 @@ def autenticar(login: str, senha: str) -> DadosAutenticacao:
         Dados de autenticação ou a situação de uma conta interna inativa.
 
     Raises:
-        AutenticacaoError: Se houver recusa de negócio ou falha de integração.
+        AutenticacaoError: Se as credenciais forem inválidas, o usuário não
+            for encontrado, faltarem funções externas vinculadas ou uma
+            integração falhar ou exceder o prazo.
     """
     candidato_externo = eh_candidato_externo(login)
     try:
