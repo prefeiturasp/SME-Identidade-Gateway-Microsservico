@@ -6,32 +6,13 @@ from apps.eol_autenticacao.services.autenticacao import (
     DadosAutenticacao,
     consultar_dados_conta,
     eh_candidato_externo,
-)
-from apps.provedores.contratos import (
-    ProvedorIdentidade,
-    UsuarioIdentidadeCompatibilidade,
+    tratar_conta_inativa,
 )
 from apps.provedores.excecoes import (
     AlteracaoNomeRejeitadaError,
     ProvedorIndisponivelError,
 )
 from apps.provedores.fabrica import obter_provedor_identidade
-
-
-def _buscar_conta_ativa(
-    provedor: ProvedorIdentidade, login: str, *, candidato_externo: bool
-) -> UsuarioIdentidadeCompatibilidade:
-    """Busca a conta e aplica os motivos de falha do fluxo legado."""
-    conta = provedor.buscar_usuario_compatibilidade(login)
-    if conta is None:
-        raise AutenticacaoError(
-            "usuario_nao_encontrado"
-            if candidato_externo
-            else "credenciais_invalidas"
-        )
-    if not conta.ativo:
-        raise AutenticacaoError("usuario_nao_encontrado")
-    return conta
 
 
 def autenticar(login: str) -> DadosAutenticacao:
@@ -49,9 +30,15 @@ def autenticar(login: str) -> DadosAutenticacao:
     try:
         candidato_externo = eh_candidato_externo(login)
         provedor = obter_provedor_identidade()
-        conta = _buscar_conta_ativa(
-            provedor, login, candidato_externo=candidato_externo
-        )
+        conta = provedor.buscar_usuario_compatibilidade(login)
+        if conta is None:
+            raise AutenticacaoError(
+                "usuario_nao_encontrado"
+                if candidato_externo
+                else "credenciais_invalidas"
+            )
+        if not conta.ativo:
+            return tratar_conta_inativa(candidato_externo=candidato_externo)
         return consultar_dados_conta(
             provedor,
             conta,

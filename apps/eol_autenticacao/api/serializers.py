@@ -127,29 +127,6 @@ class ValidarLoginRequestSerializer(serializers.Serializer):
     )
 
 
-class AutenticarSemSenhaResponseSerializer(serializers.Serializer):
-    """Representa os dados do usuário no contrato de autenticação EOL."""
-
-    usuarioId = serializers.UUIDField(
-        source="usuario_id",
-        help_text="UUID da conta no CoreSSO.",
-    )
-    status = serializers.SerializerMethodField()
-    nome = serializers.CharField(
-        allow_blank=True,
-        help_text="Nome completo do usuário.",
-    )
-    codigoRf = serializers.CharField(
-        source="codigo_rf",
-        help_text="RF cadastrado ou o login quando o RF estiver ausente.",
-    )
-
-    @extend_schema_field(serializers.ChoiceField(choices=[1, 5]))
-    def get_status(self, dados: DadosAutenticacao) -> int:
-        """Traduz a situação da credencial para o contrato sem senha."""
-        return 5 if dados.precisa_atualizar_senha else 1
-
-
 class AutenticarRequestSerializer(ValidarLoginRequestSerializer):
     """Valida as credenciais aceitas pelo POST legado."""
 
@@ -171,9 +148,14 @@ class AutenticarRequestSerializer(ValidarLoginRequestSerializer):
         return cast(dict[str, Any], super().to_internal_value(data))
 
 
-class AutenticarResponseSerializer(AutenticarSemSenhaResponseSerializer):
-    """Representa os dados de autenticação esperados pelo SGP."""
+class AutenticarResponseSerializer(serializers.Serializer):
+    """Representa o resultado da autenticação com ou sem senha no EOL."""
 
+    usuarioId = serializers.UUIDField(
+        source="usuario_id",
+        help_text="UUID da conta no CoreSSO.",
+    )
+    status = serializers.SerializerMethodField()
     nome = serializers.CharField(
         allow_blank=True,
         allow_null=True,
@@ -195,7 +177,7 @@ class AutenticarResponseSerializer(AutenticarSemSenhaResponseSerializer):
         )
     )
     def get_status(self, dados: DadosAutenticacao) -> int:
-        """Traduz o resultado para os códigos do POST legado."""
+        """Traduz o resultado para os códigos de autenticação do CoreSSO."""
         if not dados.ativo:
             return 4
         return 1 if dados.senha_padrao else 0

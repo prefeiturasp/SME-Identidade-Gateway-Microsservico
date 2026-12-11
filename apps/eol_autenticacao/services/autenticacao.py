@@ -44,12 +44,11 @@ class AutenticacaoError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class DadosAutenticacao:
-    """Dados da conta e situação da credencial para os endpoints EOL."""
+    """Dados da conta e resultado da autenticação para os endpoints EOL."""
 
     usuario_id: UUID
     codigo_rf: str | None
     nome: str | None
-    precisa_atualizar_senha: bool
     ativo: bool = True
     senha_padrao: bool = False
 
@@ -146,7 +145,6 @@ def _cadastrar_primeiro_acesso(
         usuario_id=_obter_id_coresso(conta),
         codigo_rf=usuario_eol.rf,
         nome=conta.nome,
-        precisa_atualizar_senha=conta.precisa_atualizar_senha,
         senha_padrao=True,
     )
 
@@ -205,8 +203,16 @@ def consultar_dados_conta(
         usuario_id=id_coresso,
         codigo_rf=codigo_rf,
         nome=nome_eol or conta.nome,
-        precisa_atualizar_senha=conta.precisa_atualizar_senha,
         senha_padrao=senha_padrao,
+    )
+
+
+def tratar_conta_inativa(*, candidato_externo: bool) -> DadosAutenticacao:
+    """Retorna o resultado legado de conta inativa ou recusa o externo."""
+    if candidato_externo:
+        raise AutenticacaoError("usuario_nao_encontrado")
+    return DadosAutenticacao(
+        usuario_id=UUID(int=0), codigo_rf=None, nome=None, ativo=False
     )
 
 
@@ -220,16 +226,8 @@ def _autenticar_conta_existente(
     usuario_eol: clientes.DadosUsuarioEol | None = None,
 ) -> DadosAutenticacao:
     """Aplica as regras de conta existente e valida a credencial."""
-    if candidato_externo and not conta.ativo:
-        raise AutenticacaoError("usuario_nao_encontrado")
     if not conta.ativo:
-        return DadosAutenticacao(
-            usuario_id=UUID(int=0),
-            codigo_rf=None,
-            nome=None,
-            precisa_atualizar_senha=False,
-            ativo=False,
-        )
+        return tratar_conta_inativa(candidato_externo=candidato_externo)
 
     resultado = provedor.validar_credenciais(conta, senha)
     if resultado == "credencial_rejeitada":
