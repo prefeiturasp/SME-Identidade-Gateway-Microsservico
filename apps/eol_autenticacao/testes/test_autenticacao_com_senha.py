@@ -664,7 +664,7 @@ def test_conflito_de_criacao_exige_validar_senha_da_conta_existente(
 
 
 def test_schema_documenta_api_key_formatos_e_respostas() -> None:
-    """Expõe o contrato com senha na mesma especificação dos endpoints EOL."""
+    """Expõe o mesmo contrato de resposta nas duas rotas de autenticação."""
     schema = SchemaGenerator().get_schema(request=None, public=True)
     operacao = schema["paths"][
         "/identidade-gateway/api/v1/eol-autenticacao/Autenticar/"
@@ -676,6 +676,10 @@ def test_schema_documenta_api_key_formatos_e_respostas() -> None:
         _JSON_LEGADO,
     }
     assert set(operacao["responses"]) == {"200", "400", "401"}
+    sem_senha = schema["paths"][
+        "/identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/{login}"
+    ]["get"]
+    assert sem_senha["responses"] == operacao["responses"]
 
 
 @pytest.mark.parametrize(

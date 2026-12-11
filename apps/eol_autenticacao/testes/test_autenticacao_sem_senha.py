@@ -122,7 +122,7 @@ def test_sincroniza_nome_e_retorna_contrato_legado(
     assert resposta.json() == {
         "usuarioId": _ID_CORESSO,
         "codigoRf": _RF,
-        "status": 1,
+        "status": 0,
         "nome": nome,
     }
     integracoes.obter_admin.assert_called_once()
@@ -143,14 +143,11 @@ def test_sincroniza_nome_e_retorna_contrato_legado(
         )
 
 
-@pytest.mark.parametrize(
-    ("acoes", "situacao"),
-    [(["VERIFY_EMAIL"], 1), (["VERIFY_EMAIL", "UPDATE_PASSWORD"], 5)],
-)
-def test_status_reflete_situacao_da_conta(
-    integracoes: MagicMock, acoes: list[str], situacao: int
+@pytest.mark.parametrize("acoes", [[], ["VERIFY_EMAIL"], ["UPDATE_PASSWORD"]])
+def test_conta_elegivel_retorna_ok_com_ou_sem_acoes_pendentes(
+    integracoes: MagicMock, acoes: list[str]
 ) -> None:
-    """Converte a troca obrigatória de senha para a situação legada 5."""
+    """Retorna o resultado da consulta independentemente da troca de senha."""
     conta = _conta(_RF)
     conta["requiredActions"] = acoes
     integracoes.admin.get_users.return_value = [conta]
@@ -158,7 +155,7 @@ def test_status_reflete_situacao_da_conta(
     resposta = _requisitar(_RF)
 
     assert resposta.status_code == 200
-    assert resposta.json()["status"] == situacao
+    assert resposta.json()["status"] == 0
 
 
 @pytest.mark.parametrize("login", [_RF, "maria.silva", "012.345.678-90"])
@@ -205,11 +202,11 @@ def test_rejeita_login_invalido(integracoes: MagicMock, login: str) -> None:
     [
         (_RF, [], _CREDENCIAIS_INVALIDAS),
         (_RF, [_conta("outro")], _CREDENCIAIS_INVALIDAS),
-        (_RF, [_conta(_RF, ativo=False)], _USUARIO_AUSENTE),
+        (_CPF, [_conta(_CPF, ativo=False)], _USUARIO_AUSENTE),
         (_CPF, [], _USUARIO_AUSENTE),
     ],
 )
-def test_conta_ausente_ou_desabilitada(
+def test_conta_ausente_ou_externa_desabilitada(
     integracoes: MagicMock, login: str, usuario: list[dict], mensagem: str
 ) -> None:
     """Restringe a consulta à conta habilitada com username correspondente."""
@@ -219,6 +216,25 @@ def test_conta_ausente_ou_desabilitada(
 
     assert resposta.status_code == 401
     assert resposta.json() == mensagem
+    integracoes.professores.get.assert_not_called()
+    integracoes.token.get.assert_not_called()
+
+
+def test_conta_interna_desabilitada_retorna_status_quatro(
+    integracoes: MagicMock,
+) -> None:
+    """Devolve o resultado legado de usuário não encontrado."""
+    integracoes.admin.get_users.return_value = [_conta(_RF, ativo=False)]
+
+    resposta = _requisitar(_RF)
+
+    assert resposta.status_code == 200
+    assert resposta.json() == {
+        "usuarioId": "00000000-0000-0000-0000-000000000000",
+        "status": 4,
+        "nome": None,
+        "codigoRf": None,
+    }
     integracoes.professores.get.assert_not_called()
     integracoes.token.get.assert_not_called()
 
@@ -234,7 +250,9 @@ def test_exige_id_coresso_valido(
     conta["attributes"]["id_coresso"] = id_coresso
     integracoes.admin.get_users.return_value = [conta]
 
-    assert _requisitar(_RF).status_code == 502
+    resposta = _requisitar(_RF)
+    assert resposta.status_code == 400
+    assert resposta.json() == _FALHA_TECNICA
     integracoes.professores.get.assert_not_called()
 
 
@@ -417,54 +435,50 @@ def test_externo_sem_perfil_com_cpf_fora_do_contrato(
 
 
 @pytest.mark.parametrize(
-    ("etapa", "erro", "status_esperado"),
+    ("etapa", "erro"),
     [
-        ("keycloak", KeycloakConnectionError("interno"), 502),
-        ("atualizacao", KeycloakPutError("interno", response_code=400), 502),
-        ("nome", httpx.Response(200, json="interno"), 502),
-        ("nome", httpx.Response(200, json={**_DADOS_EOL, "Nome": 42}), 502),
+        ("keycloak", KeycloakConnectionError("interno")),
+        ("atualizacao", KeycloakPutError("interno", response_code=400)),
+        ("nome", httpx.Response(200, json="interno")),
+        ("nome", httpx.Response(200, json={**_DADOS_EOL, "Nome": 42})),
         (
             "nome",
             httpx.Response(200, json={**_DADOS_EOL, "Cpf": "outro"}),
-            502,
         ),
-        ("nome", httpx.Response(404), 502),
-        ("nome", httpx.Response(409), 502),
-        ("nome", httpx.Response(503, text="interno"), 502),
-        ("nome", httpx.ReadTimeout("interno"), 504),
-        ("token", httpx.Response(400, json={"detail": "interno"}), 502),
-        ("token", httpx.Response(200, json={"perfis": None}), 502),
-        ("token", httpx.Response(200, text="interno"), 502),
-        ("token", httpx.ConnectError("interno"), 502),
-        ("contratos", httpx.Response(404), 502),
-        ("contratos", httpx.Response(200, text="interno"), 502),
-        ("contratos", httpx.Response(200, json={"contratos": []}), 502),
-        ("contratos", httpx.Response(200, json=[None]), 502),
+        ("nome", httpx.Response(404)),
+        ("nome", httpx.Response(409)),
+        ("nome", httpx.Response(503, text="interno")),
+        ("nome", httpx.ReadTimeout("interno")),
+        ("nome", RuntimeError("falha inesperada")),
+        ("token", httpx.Response(400, json={"detail": "interno"})),
+        ("token", httpx.Response(200, json={"perfis": None})),
+        ("token", httpx.Response(200, text="interno")),
+        ("token", httpx.ConnectError("interno")),
+        ("contratos", httpx.Response(404)),
+        ("contratos", httpx.Response(200, text="interno")),
+        ("contratos", httpx.Response(200, json={"contratos": []})),
+        ("contratos", httpx.Response(200, json=[None])),
         (
             "contratos",
             httpx.Response(200, json=[{"cpf": "99999999999", "funcao": 12}]),
-            502,
         ),
         (
             "contratos",
             httpx.Response(200, json=[{"cpf": _CPF, "funcao": True}]),
-            502,
         ),
         (
             "contratos",
             httpx.Response(200, json=[{"cpf": _CPF, "funcao": 7}]),
-            502,
         ),
-        ("contratos", httpx.ReadTimeout("interno"), 504),
+        ("contratos", httpx.ReadTimeout("interno")),
     ],
 )
 def test_falhas_de_integracao_tem_resposta_estavel(
     integracoes: MagicMock,
     etapa: str,
     erro: Exception | httpx.Response,
-    status_esperado: int,
 ) -> None:
-    """Preserva a distinção entre falha técnica e timeout."""
+    """Retorna a mensagem legada com HTTP 400 em falhas técnicas e timeouts."""
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
     if etapa == "keycloak":
         integracoes.admin.get_users.side_effect = erro
@@ -496,7 +510,7 @@ def test_falhas_de_integracao_tem_resposta_estavel(
 
     resposta = _requisitar(_CPF)
 
-    assert resposta.status_code == status_esperado
+    assert resposta.status_code == 400
     assert resposta.json() == _FALHA_TECNICA
     if etapa == "atualizacao":
         integracoes.token.get.assert_not_called()
@@ -517,36 +531,32 @@ def test_falhas_de_integracao_tem_resposta_estavel(
 
 
 @pytest.mark.parametrize(
-    ("retorno", "status_esperado", "mensagem"),
+    ("retorno", "mensagem"),
     [
         (
             httpx.Response(200, json=[]),
-            400,
             "Nenhuma função externa foi vinculada.",
         ),
-        (httpx.Response(200, json={}), 502, _FALHA_TECNICA),
-        (httpx.Response(200, json=[{}]), 502, _FALHA_TECNICA),
+        (httpx.Response(200, json={}), _FALHA_TECNICA),
+        (httpx.Response(200, json=[{}]), _FALHA_TECNICA),
         (
             httpx.Response(200, json=[{"funcao_externa_codigo": True}]),
-            502,
             _FALHA_TECNICA,
         ),
-        (httpx.Response(200, text="inválido"), 502, _FALHA_TECNICA),
-        (httpx.Response(200, json=[None]), 502, _FALHA_TECNICA),
+        (httpx.Response(200, text="inválido"), _FALHA_TECNICA),
+        (httpx.Response(200, json=[None]), _FALHA_TECNICA),
         (
             httpx.Response(200, json=[{"funcao_externa_codigo": "12"}]),
-            502,
             _FALHA_TECNICA,
         ),
-        (httpx.Response(503), 502, _FALHA_TECNICA),
-        (httpx.ConnectError("interno"), 502, _FALHA_TECNICA),
-        (httpx.ReadTimeout("interno"), 504, _FALHA_TECNICA),
+        (httpx.Response(503), _FALHA_TECNICA),
+        (httpx.ConnectError("interno"), _FALHA_TECNICA),
+        (httpx.ReadTimeout("interno"), _FALHA_TECNICA),
     ],
 )
 def test_funcoes_externas_vazias_ou_com_falha(
     integracoes: MagicMock,
     retorno: httpx.Response | Exception,
-    status_esperado: int,
     mensagem: str,
 ) -> None:
     """Não consulta contratos sem uma lista válida de funções externas.
@@ -554,7 +564,6 @@ def test_funcoes_externas_vazias_ou_com_falha(
     Args:
         integracoes: Mocks do provedor de identidade e dos microsserviços.
         retorno: Resposta ou exceção simulada na consulta das funções.
-        status_esperado: Código HTTP esperado para o cenário.
         mensagem: Mensagem de erro esperada no corpo da resposta.
     """
     integracoes.admin.get_users.return_value = [_conta(_CPF)]
@@ -566,7 +575,7 @@ def test_funcoes_externas_vazias_ou_com_falha(
 
     resposta = _requisitar(_CPF)
 
-    assert resposta.status_code == status_esperado
+    assert resposta.status_code == 400
     assert resposta.json() == mensagem
 
     assert integracoes.token.get.call_args_list == [
