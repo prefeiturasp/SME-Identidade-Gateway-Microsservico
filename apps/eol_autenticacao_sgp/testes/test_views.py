@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Generator
+from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock, call, patch
+from uuid import UUID
 
+import httpx
 import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
 from keycloak.exceptions import KeycloakError
 from rest_framework import status
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
+from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
+from apps.provedores.excecoes import (
+    ProvedorIndisponivelError,
+    TempoLimiteProvedorError,
+)
 
 _EMAIL = "Email+SGP@Example.com"
 _OBTER_ADMIN = "keycloak.KeycloakAdmin"
@@ -43,6 +53,62 @@ _DADOS_DRE = {
     "emailValido": False,
 }
 
+_ROTA_ACESSO = "eol-autenticacao-sgp-dados-acesso"
+_LOGIN_ACESSO = "1234567"
+_PERFIL_ACESSO = UUID("aaaaaaaa-0000-0000-0000-000000000001")
+_SERVICO_ACESSO = "apps.eol_autenticacao_sgp.services"
+
+_EMISSAO_ACESSO = "/identidade-token/api/v1/token/sgp/"
+
+_CONTA_ACESSO = UsuarioIdentidadeCompatibilidade(
+    id="338651b8-fc20-46f2-99e0-cffba99efa91",
+    login=_LOGIN_ACESSO,
+    nome="Maria Silva",
+    email=None,
+    ativo=True,
+    rf=_LOGIN_ACESSO,
+)
+
+_ADMIN_ACESSO = UsuarioIdentidadeCompatibilidade(
+    id="238651b8-fc20-46f2-99e0-cffba99efa91",
+    login="7654321",
+    nome="João Silva",
+    email=None,
+    ativo=True,
+    rf="7654321",
+)
+
+_CONCESSOES_ACESSO = [
+    {
+        "recurso": {
+            "id": "recurso-30",
+            "atributos": {
+                "coresso_sis_id": ["1000"],
+                "coresso_mod_id": ["30"],
+                "modulo_raiz": ["true"],
+            },
+        },
+        "acoes": ["consultar"],
+    }
+]
+
+_PACOTE_ACESSO = {
+    "token": "token-recebido",
+    "dataExpiracaoToken": "2026-08-31T12:00:00Z",
+    "permissoes": [101, 102],
+}
+
+_ENTRADA_ACESSO = {
+    "id_conta": _CONTA_ACESSO.id,
+    "login": _LOGIN_ACESSO,
+    "nome": _CONTA_ACESSO.nome,
+    "rf": _CONTA_ACESSO.login,
+    "perfil": str(_PERFIL_ACESSO),
+    "acessos": _CONCESSOES_ACESSO,
+    "login_adm": None,
+    "nome_adm": None,
+}
+
 
 def _url_validar_email_existente_sgp(
     login: str = "1234567",
@@ -70,6 +136,42 @@ def servico_mocado() -> Generator[MagicMock, None, None]:
     """Simula o serviço de consulta utilizado pela view."""
     with patch(_SERVICO) as classe_servico:
         yield classe_servico.return_value
+
+
+@pytest.fixture
+def integracoes_acesso(
+    settings: Any,
+) -> Generator[MagicMock, None, None]:
+    """Simula as integrações utilizadas na consulta de dados de acesso."""
+    settings.TOKEN_MS_URL = "https://token.test"
+
+    integracoes = MagicMock()
+
+    integracoes.identidade.buscar_usuario_compatibilidade.return_value = (
+        _CONTA_ACESSO
+    )
+    integracoes.autorizacao.consultar.return_value = _CONCESSOES_ACESSO
+    integracoes.token.post.return_value = httpx.Response(
+        200,
+        json=_PACOTE_ACESSO,
+    )
+
+    with (
+        patch(
+            f"{_SERVICO_ACESSO}.obter_provedor_identidade",
+            return_value=integracoes.identidade,
+        ),
+        patch(
+            f"{_SERVICO_ACESSO}.obter_provedor_autorizacao",
+            return_value=integracoes.autorizacao,
+        ),
+        patch(
+            f"{_SERVICO_ACESSO}.get_api_client",
+            return_value=integracoes.token,
+        ) as obter_cliente,
+    ):
+        integracoes.obter_cliente = obter_cliente
+        yield integracoes
 
 
 def _url(login: str = "1234567") -> str:
@@ -177,7 +279,7 @@ class TestDadosUsuarioView:
         resposta = cliente.get(_url())
 
         assert resposta.status_code == status.HTTP_400_BAD_REQUEST
-        assert resposta.json() == _ERRO_GERAL
+        assert json.loads(resposta.content) == _ERRO_GERAL
         _verificar_consulta_usuario(servico_mocado)
 
     def test_sem_api_key_retorna_401_sem_consultar_servico(
@@ -440,3 +542,710 @@ class TestValidarEmailExistenteView:
         }
         assert parametros["email"]["schema"]["format"] == "email"
         assert all(parametro["required"] for parametro in parametros.values())
+
+
+class TestDadosAcessoSGPView:
+    """Valida o contrato HTTP e a orquestração dos dados de acesso."""
+
+    @staticmethod
+    def _url(
+        login: str = _LOGIN_ACESSO,
+        perfil: str = str(_PERFIL_ACESSO),
+    ) -> str:
+        """Monta a rota de consulta dos dados de acesso.
+
+        Args:
+            login: Login informado na rota.
+            perfil: GUID informado na rota.
+
+        Returns:
+            Caminho do endpoint de consulta dos dados de acesso.
+        """
+        return str(
+            reverse(
+                _ROTA_ACESSO,
+                kwargs={"login": login, "perfil": perfil},
+            )
+        )
+
+    @staticmethod
+    def _conferir_erro_generico(resposta: Response) -> None:
+        """Verifica o status e a mensagem genérica do legado.
+
+        Args:
+            resposta: Resposta HTTP produzida pelo gateway.
+        """
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert json.loads(resposta.content) == _ERRO_GERAL
+
+        assert resposta["Content-Type"].split(";")[0] == "application/json"
+
+    def test_repassa_pacote_emitido(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Retorna o pacote emitido sem recalcular sua expiração."""
+        resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.json() == _PACOTE_ACESSO
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_called_once_with(_LOGIN_ACESSO)
+
+        integracoes_acesso.autorizacao.consultar.assert_called_once_with(
+            _PERFIL_ACESSO
+        )
+        integracoes_acesso.obter_cliente.assert_called_once_with("token")
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload=_ENTRADA_ACESSO,
+            tentativa_unica=True,
+        )
+
+        integracoes_acesso.identidade.alterar_nome.assert_not_called()
+        integracoes_acesso.identidade.validar_credenciais.assert_not_called()
+
+    def test_preserva_prefixo_do_ms_token(
+        self,
+        settings: Any,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Não duplica o prefixo configurado na URL do MS-Token."""
+        settings.TOKEN_MS_URL = "https://token.test/identidade-token/"
+
+        resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            "/api/v1/token/sgp/",
+            payload=_ENTRADA_ACESSO,
+            tentativa_unica=True,
+        )
+
+    @pytest.mark.parametrize(
+        ("login_cadastrado", "rf"),
+        [
+            ("1234567", "1234567"),
+            ("00123456789", None),
+            ("00123456789", ""),
+            ("00123456789", "7654321"),
+        ],
+    )
+    def test_claim_rf_utiliza_login_cadastrado(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        login_cadastrado: str,
+        rf: str | None,
+    ) -> None:
+        """Utiliza o login cadastrado na claim rf conforme o legado."""
+        conta = replace(
+            _CONTA_ACESSO,
+            login=login_cadastrado,
+            rf=rf,
+        )
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.return_value = conta
+
+        resposta = cliente.get(self._url(login=login_cadastrado))
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        consulta.assert_called_once_with(login_cadastrado)
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login": login_cadastrado,
+                "rf": login_cadastrado,
+            },
+            tentativa_unica=True,
+        )
+
+    def test_preserva_login_da_requisicao_e_login_cadastrado(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Distingue o login solicitado do login cadastrado."""
+        conta = replace(
+            _CONTA_ACESSO,
+            login="maria.silva",
+            rf="1234567",
+        )
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.return_value = conta
+
+        resposta = cliente.get(self._url(login="MARIA.SILVA"))
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        consulta.assert_called_once_with("MARIA.SILVA")
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login": "MARIA.SILVA",
+                "rf": "maria.silva",
+            },
+            tentativa_unica=True,
+        )
+
+    @pytest.mark.parametrize(
+        "acoes",
+        [
+            (),
+            ("UPDATE_PASSWORD",),
+            ("VERIFY_EMAIL",),
+            ("UPDATE_PASSWORD", "VERIFY_EMAIL"),
+        ],
+    )
+    def test_conta_habilitada_com_acoes_obrigatorias(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        acoes: tuple[str, ...],
+    ) -> None:
+        """Permite contas habilitadas com ações obrigatórias pendentes."""
+        conta = replace(
+            _CONTA_ACESSO,
+            precisa_atualizar_senha="UPDATE_PASSWORD" in acoes,
+            acoes_obrigatorias=acoes,
+        )
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.return_value = conta
+
+        resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.json() == _PACOTE_ACESSO
+
+        integracoes_acesso.token.post.assert_called_once()
+
+        integracoes_acesso.identidade.alterar_nome.assert_not_called()
+        integracoes_acesso.identidade.validar_credenciais.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "conta",
+        [
+            None,
+            replace(_CONTA_ACESSO, ativo=False),
+            replace(
+                _CONTA_ACESSO,
+                ativo=False,
+                precisa_atualizar_senha=True,
+                acoes_obrigatorias=("UPDATE_PASSWORD",),
+            ),
+        ],
+        ids=["ausente", "inativa", "inativa-com-troca-obrigatoria"],
+    )
+    def test_conta_ausente_ou_inativa(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        conta: UsuarioIdentidadeCompatibilidade | None,
+    ) -> None:
+        """Recusa contas ausentes ou desabilitadas."""
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.return_value = conta
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.autorizacao.consultar.assert_not_called()
+        integracoes_acesso.token.post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "parametros",
+        [
+            {},
+            {"nomeAdm": "João Silva"},
+            {"loginAdm": "", "nomeAdm": "João Silva"},
+            {"loginAdm": " ", "nomeAdm": "João Silva"},
+        ],
+    )
+    def test_ignora_nome_administrativo_sem_login(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        parametros: dict[str, str],
+    ) -> None:
+        """Omite os dados administrativos quando não houver login."""
+        resposta = cliente.get(self._url(), data=parametros)
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_called_once_with(_LOGIN_ACESSO)
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload=_ENTRADA_ACESSO,
+            tentativa_unica=True,
+        )
+
+    @pytest.mark.parametrize(
+        "parametros",
+        [
+            {"loginAdm": _ADMIN_ACESSO.login},
+            {"loginAdm": _ADMIN_ACESSO.login, "nomeAdm": ""},
+            {"loginAdm": _ADMIN_ACESSO.login, "nomeAdm": " "},
+        ],
+    )
+    def test_consulta_nome_do_administrador(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        parametros: dict[str, str],
+    ) -> None:
+        """Consulta o nome administrativo quando não for informado."""
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = [_CONTA_ACESSO, _ADMIN_ACESSO]
+
+        resposta = cliente.get(self._url(), data=parametros)
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        assert consulta.call_args_list == [
+            call(_LOGIN_ACESSO),
+            call(_ADMIN_ACESSO.login),
+        ]
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login_adm": _ADMIN_ACESSO.login,
+                "nome_adm": _ADMIN_ACESSO.nome,
+            },
+            tentativa_unica=True,
+        )
+
+    @pytest.mark.parametrize(
+        "parametros",
+        [
+            {
+                "loginAdm": "7654321",
+                "nomeAdm": "João Silva",
+            },
+            {
+                "LOGINADM": "7654321",
+                "NOMEADM": "João Silva",
+            },
+            {
+                "loginAdm": ["7654321", "9999999"],
+                "nomeAdm": ["João Silva", "Outro nome"],
+            },
+        ],
+    )
+    def test_preserva_dados_administrativos_informados(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        parametros: dict[str, Any],
+    ) -> None:
+        """Utiliza os dados recebidos sem consultar o administrador."""
+        resposta = cliente.get(self._url(), data=parametros)
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_called_once_with(_LOGIN_ACESSO)
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login_adm": "7654321",
+                "nome_adm": "João Silva",
+            },
+            tentativa_unica=True,
+        )
+
+    @pytest.mark.parametrize(
+        "administrador",
+        [
+            None,
+            replace(_ADMIN_ACESSO, ativo=False),
+        ],
+        ids=["ausente", "inativo"],
+    )
+    def test_administrador_ausente_ou_inativo(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        administrador: UsuarioIdentidadeCompatibilidade | None,
+    ) -> None:
+        """Recusa a emissão quando o administrador não for encontrado."""
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = [_CONTA_ACESSO, administrador]
+
+        resposta = cliente.get(
+            self._url(),
+            data={"loginAdm": _ADMIN_ACESSO.login},
+        )
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.autorizacao.consultar.assert_not_called()
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_administrador_com_troca_obrigatoria(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Consulta administrador habilitado com senha pendente."""
+        administrador = replace(
+            _ADMIN_ACESSO,
+            precisa_atualizar_senha=True,
+            acoes_obrigatorias=("UPDATE_PASSWORD",),
+        )
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = [_CONTA_ACESSO, administrador]
+
+        resposta = cliente.get(
+            self._url(),
+            data={"loginAdm": administrador.login},
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login_adm": administrador.login,
+                "nome_adm": administrador.nome,
+            },
+            tentativa_unica=True,
+        )
+
+    def test_preserva_nome_administrativo_vazio(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Preserva um nome vazio retornado pelo provedor."""
+        administrador = replace(_ADMIN_ACESSO, nome="")
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = [_CONTA_ACESSO, administrador]
+
+        resposta = cliente.get(
+            self._url(),
+            data={"loginAdm": administrador.login},
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={
+                **_ENTRADA_ACESSO,
+                "login_adm": administrador.login,
+                "nome_adm": "",
+            },
+            tentativa_unica=True,
+        )
+
+    def test_perfil_sem_acessos_elegiveis(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Delega ao MS-Token a validação dos acessos elegíveis."""
+        integracoes_acesso.autorizacao.consultar.return_value = []
+
+        integracoes_acesso.token.post.return_value = httpx.Response(
+            400,
+            json={"acessos": "Perfil sem acessos elegíveis."},
+        )
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.token.post.assert_called_once_with(
+            _EMISSAO_ACESSO,
+            payload={**_ENTRADA_ACESSO, "acessos": []},
+            tentativa_unica=True,
+        )
+
+    def test_permissoes_vazias_com_token_emitido(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Preserva sucesso sem correspondências no catálogo."""
+        pacote = {**_PACOTE_ACESSO, "permissoes": []}
+
+        integracoes_acesso.token.post.return_value = httpx.Response(
+            200,
+            json=pacote,
+        )
+
+        resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.json() == pacote
+
+    @pytest.mark.parametrize(
+        "codigo",
+        [204, 400, 401, 404, 422, 500, 503],
+    )
+    def test_emissao_recusada(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        codigo: int,
+    ) -> None:
+        """Converte as recusas internas no erro legado do SGP."""
+        integracoes_acesso.token.post.return_value = httpx.Response(codigo)
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+    @pytest.mark.parametrize(
+        "pacote",
+        [
+            [],
+            {},
+            {**_PACOTE_ACESSO, "token": ""},
+            {**_PACOTE_ACESSO, "token": " "},
+            {**_PACOTE_ACESSO, "token": None},
+            {**_PACOTE_ACESSO, "token": 123},
+            {**_PACOTE_ACESSO, "permissoes": None},
+            {**_PACOTE_ACESSO, "permissoes": [True]},
+            {**_PACOTE_ACESSO, "permissoes": ["101"]},
+            {**_PACOTE_ACESSO, "permissoes": [1.5]},
+            {**_PACOTE_ACESSO, "dataExpiracaoToken": "invalida"},
+            {**_PACOTE_ACESSO, "dataExpiracaoToken": None},
+            {
+                **_PACOTE_ACESSO,
+                "dataExpiracaoToken": "2026-08-31T12:00:00",
+            },
+        ],
+    )
+    def test_resposta_incompativel_do_ms_token(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        pacote: Any,
+    ) -> None:
+        """Recusa pacotes fora do contrato de emissão."""
+        integracoes_acesso.token.post.return_value = httpx.Response(
+            200,
+            json=pacote,
+        )
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+    @pytest.mark.parametrize(
+        "conteudo",
+        ["resposta invalida", "null"],
+    )
+    def test_resposta_invalida_do_ms_token(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        conteudo: str,
+    ) -> None:
+        """Recusa respostas sem um objeto JSON válido."""
+        integracoes_acesso.token.post.return_value = httpx.Response(
+            200,
+            text=conteudo,
+        )
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            httpx.ConnectError("interno"),
+            httpx.ReadTimeout("interno"),
+            httpx.InvalidURL("interno"),
+        ],
+    )
+    def test_falhas_na_emissao(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        erro: Exception,
+    ) -> None:
+        """Converte falhas de comunicação em erro legado."""
+        integracoes_acesso.token.post.side_effect = erro
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            ProvedorIndisponivelError("interno"),
+            TempoLimiteProvedorError("interno"),
+        ],
+    )
+    def test_falhas_no_provedor_de_identidade(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        erro: Exception,
+    ) -> None:
+        """Interrompe a emissão quando a identidade estiver indisponível."""
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = erro
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.autorizacao.consultar.assert_not_called()
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_falha_na_consulta_administrativa(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Interrompe a emissão quando a consulta administrativa falhar."""
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.side_effect = [
+            _CONTA_ACESSO,
+            ProvedorIndisponivelError("interno"),
+        ]
+
+        resposta = cliente.get(
+            self._url(),
+            data={"loginAdm": _ADMIN_ACESSO.login},
+        )
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.autorizacao.consultar.assert_not_called()
+        integracoes_acesso.token.post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            ProvedorIndisponivelError("interno"),
+            TempoLimiteProvedorError("interno"),
+            RuntimeError("interno"),
+        ],
+    )
+    def test_falhas_no_provedor_de_autorizacao(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        erro: Exception,
+    ) -> None:
+        """Preserva o erro legado quando a consulta de acessos falhar."""
+        integracoes_acesso.autorizacao.consultar.side_effect = erro
+
+        resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_perfil_invalido(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Valida o GUID antes de consultar as integrações."""
+        resposta = cliente.get(self._url(perfil="invalido"))
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert set(resposta.json()) == {"perfil"}
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_not_called()
+
+        integracoes_acesso.autorizacao.consultar.assert_not_called()
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_login_em_branco(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Preserva a mensagem de obrigatoriedade do login."""
+        resposta = cliente.get(self._url(login=" "))
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == "Login obrigatório"
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_not_called()
+
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_servico_sem_retorno(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Preserva o HTTP 204 previsto pelo controller legado."""
+        with patch(
+            f"{_SERVICO_ACESSO}.ServicoDadosAcessoSGP.carregar",
+            return_value=None,
+        ):
+            resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_204_NO_CONTENT
+        assert resposta.content == b""
+
+        integracoes_acesso.token.post.assert_not_called()
+
+    @pytest.mark.parametrize("chave", ["", "incorreta"])
+    def test_exige_api_key(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+        chave: str,
+    ) -> None:
+        """Bloqueia consumidores não autenticados."""
+        cliente.credentials(HTTP_X_API_KEY=chave)
+
+        resposta = cliente.get(self._url())
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_not_called()
+
+        integracoes_acesso.token.post.assert_not_called()
+
+    def test_rejeita_metodo_post(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Disponibiliza a consulta exclusivamente por GET."""
+        resposta = cliente.post(self._url())
+
+        assert resposta.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+
+        consulta = integracoes_acesso.identidade.buscar_usuario_compatibilidade
+        consulta.assert_not_called()
+
+        integracoes_acesso.token.post.assert_not_called()

@@ -8,7 +8,9 @@ from drf_spectacular.utils import (
     OpenApiTypes,
     extend_schema,
 )
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,12 +22,16 @@ from apps.eol_autenticacao.services.consulta_usuario import (
 )
 from apps.eol_autenticacao_sgp.api.serializers import (
     ConsultaPermissoesPerfilRequestSerializer,
+    DadosAcessoSGPRequestSerializer,
+    DadosAcessoSGPResponseSerializer,
     DadosUsuarioSerializer,
     ErroConsultaUsuariosSerializer,
     ValidarEmailExistenteRequestSerializer,
 )
 from apps.eol_autenticacao_sgp.services import (
     ConsultaPermissoesPerfilError,
+    DadosAcessoSGPError,
+    ServicoDadosAcessoSGP,
     ServicoDadosUsuario,
     ServicoPermissoesPerfil,
 )
@@ -213,3 +219,148 @@ class ValidarEmailExistenteView(APIView):
             return Response({"erro": str(exc)}, status=502)
 
         return Response(email_existe)
+
+
+def _obter_parametro_query(
+    request: Request,
+    nome: str,
+) -> str | None:
+    """Obtém o primeiro valor de um parâmetro de consulta.
+
+    Args:
+        request: Requisição HTTP recebida.
+        nome: Nome do parâmetro de consulta.
+
+    Returns:
+        Primeiro valor encontrado ou None quando ausente.
+    """
+    for chave, valores in request.query_params.lists():
+        if chave.casefold() == nome.casefold() and valores:
+            return valores[0]
+
+    return None
+
+
+class DadosAcessoSGPView(APIView):
+    """Disponibiliza os dados de acesso no contrato legado do SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        tags=["Autenticação SGP"],
+        summary="Consultar dados de acesso do SGP",
+        description=(
+            "Consulta a identidade, os dados administrativos e as "
+            "concessões do perfil para emitir o JWT legado do SGP."
+        ),
+        request=None,
+        parameters=[
+            OpenApiParameter(
+                "login",
+                OpenApiTypes.STR,
+                OpenApiParameter.PATH,
+                description="RF ou CPF.",
+            ),
+            OpenApiParameter(
+                "perfil",
+                OpenApiTypes.UUID,
+                OpenApiParameter.PATH,
+                description="GUID original do perfil no legado.",
+            ),
+            OpenApiParameter(
+                "loginAdm",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Login do administrador de suporte.",
+            ),
+            OpenApiParameter(
+                "nomeAdm",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Nome do administrador de suporte.",
+            ),
+        ],
+        responses={
+            200: DadosAcessoSGPResponseSerializer,
+            204: OpenApiResponse(
+                description="Nenhum dado de acesso retornado.",
+            ),
+            (400, "application/json"): OpenApiResponse(
+                response={
+                    "oneOf": [
+                        {"type": "string"},
+                        {"type": "object"},
+                    ]
+                },
+                description="Parâmetros inválidos ou falha na consulta.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+    )
+    def get(
+        self,
+        request: Request,
+        login: str,
+        perfil: str,
+    ) -> Response:
+        """Consulta os dados de acesso do usuário para o perfil informado.
+
+        Args:
+            request: Requisição HTTP recebida pelo gateway.
+            login: Login da conta informado na rota.
+            perfil: UUID do perfil informado na rota.
+
+        Returns:
+            HTTP 200 com token, expiração e permissões, HTTP 204
+            quando não houver retorno do serviço ou HTTP 400
+            quando ocorrer uma falha na autorização.
+
+        Raises:
+            ValidationError: Se os parâmetros da consulta forem inválidos.
+        """
+        if not login.strip():
+            return Response(
+                "Login obrigatório",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        entrada = DadosAcessoSGPRequestSerializer(
+            data={
+                "login": login,
+                "perfil": perfil.strip(),
+                "loginAdm": _obter_parametro_query(request, "loginAdm"),
+                "nomeAdm": _obter_parametro_query(request, "nomeAdm"),
+            }
+        )
+        entrada.is_valid(raise_exception=True)
+
+        try:
+            dados = ServicoDadosAcessoSGP().carregar(**entrada.validated_data)
+
+            if dados is None:
+                return Response(status=status.HTTP_204_NO_CONTENT)
+
+            return Response(DadosAcessoSGPResponseSerializer(dados).data)
+
+        except DadosAcessoSGPError as erro:
+            logger.warning(
+                "Falha na autorização do SGP (%s).",
+                str(erro),
+            )
+
+        except Exception as erro:
+            logger.error(
+                "Falha técnica inesperada na autorização do SGP (%s).",
+                type(erro).__name__,
+            )
+
+        return Response(
+            _ERRO_GERAL,
+            status=status.HTTP_400_BAD_REQUEST,
+        )

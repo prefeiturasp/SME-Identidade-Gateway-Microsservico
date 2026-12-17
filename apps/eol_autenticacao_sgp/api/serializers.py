@@ -1,5 +1,8 @@
 """Contratos de entrada e saída da autenticação legada do SGP."""
 
+from datetime import UTC
+from typing import Any
+
 from rest_framework import serializers
 
 
@@ -55,4 +58,69 @@ class DadosUsuarioSerializer(serializers.Serializer):
     )
     emailValido = serializers.BooleanField(
         read_only=True,
+    )
+
+
+class DadosAcessoSGPRequestSerializer(serializers.Serializer):
+    """Valida os parâmetros da consulta legada de dados de acesso."""
+
+    login = serializers.CharField(
+        required=True,
+        trim_whitespace=False,
+        help_text="RF ou CPF.",
+    )
+    perfil = serializers.UUIDField(
+        required=True,
+        help_text="UUID do perfil consultado.",
+    )
+    loginAdm = serializers.CharField(
+        source="login_adm",
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        default=None,
+        help_text="Login do administrador de suporte.",
+    )
+    nomeAdm = serializers.CharField(
+        source="nome_adm",
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        default=None,
+        help_text="Nome do administrador de suporte.",
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Normaliza os parâmetros administrativos ausentes.
+
+        Args:
+            attrs: Campos previamente validados pelo serializer.
+
+        Returns:
+            Parâmetros normalizados, considerando valores vazios ou
+            compostos apenas por espaços como ausentes.
+        """
+        for campo in ("login_adm", "nome_adm"):
+            valor = attrs.get(campo)
+
+            if isinstance(valor, str) and not valor.strip():
+                attrs[campo] = None
+
+        return attrs
+
+
+class DadosAcessoSGPResponseSerializer(serializers.Serializer):
+    """Representa os dados de acesso no formato esperado pelo SGP."""
+
+    token = serializers.CharField()
+
+    dataExpiracaoToken = serializers.DateTimeField(
+        source="data_expiracao_token",
+        default_timezone=UTC,
+    )
+
+    permissoes = serializers.ListField(
+        child=serializers.IntegerField(),
     )
