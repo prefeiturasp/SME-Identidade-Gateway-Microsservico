@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=2346ddef"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -44,7 +44,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
 </ul>
 
@@ -166,24 +170,7 @@
 <div class="viewcode-block" id="LoginResponseSerializer">
 <a class="viewcode-back" href="../../../../api.html#apps.autenticacao.api.serializers.LoginResponseSerializer">[documentos]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LoginResponseSerializer</span><span class="p">(</span><span class="n">serializers</span><span class="o">.</span><span class="n">Serializer</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Resultado completo da autenticação de um usuário.</span>
-
-<span class="sd">    Equivale ao retorno da Etapa 1 do fluxo legado</span>
-<span class="sd">    (``usuarioId``, ``status``, ``nome``, ``codigoRf``), mas</span>
-<span class="sd">    autenticado de verdade contra o Keycloak (grant type</span>
-<span class="sd">    ``password``, via ``KeycloakOpenID``) e já enriquecido numa única</span>
-<span class="sd">    resposta: além dos tokens OIDC brutos do Keycloak, inclui o</span>
-<span class="sd">    ``token_enriquecido`` (composto pelo Gateway a partir das claims</span>
-<span class="sd">    do Keycloak + projeção do Token-MS — ver</span>
-<span class="sd">    ``apps.autenticacao.token_enriquecido``), sem exigir uma segunda</span>
-<span class="sd">    chamada a ``DadosAcessoView``.</span>
-
-<span class="sd">    ``perfis``/``permissoes`` não são repetidos soltos aqui — já vêm</span>
-<span class="sd">    embutidos nas claims do ``token_enriquecido``; quem precisar</span>
-<span class="sd">    desses dados sem decodificar o JWT deve consultar</span>
-<span class="sd">    ``GET /usuarios/{login}/perfis/`` ou</span>
-<span class="sd">    ``GET /usuarios/{login}/perfis/{perfil}/acesso/``.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Identidade autenticada e tokens OIDC do provedor de autenticação."""</span>
 
     <span class="n">kc_user_id</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">()</span>
     <span class="n">username</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">()</span>
@@ -201,16 +188,7 @@
     <span class="p">)</span>
     <span class="n">access_token</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">()</span>
     <span class="n">refresh_token</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">()</span>
-    <span class="n">expires_in</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">IntegerField</span><span class="p">(</span><span class="n">allow_null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">token_enriquecido</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span>
-        <span class="n">help_text</span><span class="o">=</span><span class="p">(</span>
-            <span class="s2">"JWT próprio do Gateway (auth-gateway-ms), assinado com"</span>
-            <span class="s2">" chave própria — não é o access_token OIDC do Keycloak."</span>
-            <span class="s2">" Usado para compatibilidade com sistemas legados. Inclui"</span>
-            <span class="s2">" perfis/permissoes nas claims — decodificar para lê-los."</span>
-        <span class="p">)</span>
-    <span class="p">)</span>
-    <span class="n">data_expiracao_token_enriquecido</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">DateTimeField</span><span class="p">()</span></div>
+    <span class="n">expires_in</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">IntegerField</span><span class="p">(</span><span class="n">allow_null</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
 
 
 
@@ -281,7 +259,7 @@
 <span class="sd">    """</span>
 
     <span class="n">token</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span>
-        <span class="n">help_text</span><span class="o">=</span><span class="s2">"Token enriquecido (``token_enriquecido`` do login)."</span>
+        <span class="n">help_text</span><span class="o">=</span><span class="s2">"Token enriquecido obtido na consulta de acesso por perfil."</span>
     <span class="p">)</span></div>
 
 

@@ -13,7 +13,7 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=2346ddef"></script>
+      <script src="_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/translations.js?v=71a39b36"></script>
@@ -44,7 +44,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a></li>
 </ul>
 
@@ -82,13 +86,17 @@
  | <a href="#E"><strong>E</strong></a>
  | <a href="#G"><strong>G</strong></a>
  | <a href="#H"><strong>H</strong></a>
+ | <a href="#I"><strong>I</strong></a>
+ | <a href="#J"><strong>J</strong></a>
  | <a href="#L"><strong>L</strong></a>
  | <a href="#M"><strong>M</strong></a>
+ | <a href="#N"><strong>N</strong></a>
  | <a href="#O"><strong>O</strong></a>
  | <a href="#P"><strong>P</strong></a>
  | <a href="#R"><strong>R</strong></a>
  | <a href="#S"><strong>S</strong></a>
  | <a href="#T"><strong>T</strong></a>
+ | <a href="#U"><strong>U</strong></a>
  | <a href="#V"><strong>V</strong></a>
  
 </div>
@@ -97,8 +105,26 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.serializers.ClientTokenResponseSerializer.access_token">access_token (atributo apps.autenticacao.api.serializers.ClientTokenResponseSerializer)</a>
 </li>
+      <li><a href="api.html#apps.provedores.excecoes.AlteracaoNomeRejeitadaError">AlteracaoNomeRejeitadaError</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.AlteracaoSenhaRejeitadaError">AlteracaoSenhaRejeitadaError</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.alterar">alterar() (no módulo apps.eol_autenticacao.services.recuperacao_senha)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.alterar_email">alterar_email() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.alterar_nome">alterar_nome() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.alterar_nome">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.alterar_senha">alterar_senha() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.alterar_senha">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api.serializers.AlterarEmailRequestSerializer">AlterarEmailRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.AlterarEmailResponseSerializer">AlterarEmailResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
@@ -107,8 +133,14 @@
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.AlterarSenhaRequestSerializer">AlterarSenhaRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
-      <li><a href="api.html#apps.autenticacao.api.views_credenciais.AlterarSenhaView">AlterarSenhaView (classe em apps.autenticacao.api.views_credenciais)</a>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.AlterarSenhaSerializer">AlterarSenhaSerializer (classe em apps.eol_autenticacao.api.views)</a>
 </li>
+      <li><a href="api.html#apps.autenticacao.api.views_credenciais.AlterarSenhaView">AlterarSenhaView (classe em apps.autenticacao.api.views_credenciais)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AlterarSenhaView">(classe em apps.eol_autenticacao.api.views)</a>
+</li>
+      </ul></li>
       <li>
     apps.autenticacao.api.serializers
 
@@ -193,6 +225,62 @@
         <li><a href="api.html#module-apps.core.http_client">module</a>
 </li>
       </ul></li>
+      <li>
+    apps.eol_autenticacao.api.views
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao.api.views">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao.services.autenticacao
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.autenticacao">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao.services.autenticacao_sem_senha
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.autenticacao_sem_senha">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao.services.consulta_usuario
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.consulta_usuario">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao.services.recuperacao_senha
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.recuperacao_senha">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao_sgp.api.serializers
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.api.serializers">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao_sgp.api.views
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.api.views">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.eol_autenticacao_sgp.services
+
+      <ul>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.services">module</a>
+</li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li>
@@ -216,10 +304,58 @@
         <li><a href="api.html#module-apps.gestao_usuario.cliente_etl">module</a>
 </li>
       </ul></li>
+      <li>
+    apps.provedores.contratos
+
+      <ul>
+        <li><a href="api.html#module-apps.provedores.contratos">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.provedores.excecoes
+
+      <ul>
+        <li><a href="api.html#module-apps.provedores.excecoes">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.provedores.fabrica
+
+      <ul>
+        <li><a href="api.html#module-apps.provedores.fabrica">module</a>
+</li>
+      </ul></li>
+      <li>
+    apps.provedores.keycloak
+
+      <ul>
+        <li><a href="api.html#module-apps.provedores.keycloak">module</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao.ativo">ativo (atributo apps.eol_autenticacao.services.autenticacao.DadosAutenticacao)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.ativo">(atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api_key.AutenticacaoApiKey">AutenticacaoApiKey (classe em apps.autenticacao.api_key)</a>
 </li>
-      <li><a href="api.html#apps.autenticacao.keycloak_admin.autenticar">autenticar() (no módulo apps.autenticacao.keycloak_admin)</a>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.AutenticacaoError">AutenticacaoError</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView">AutenticacaoExternaView (classe em apps.eol_autenticacao.api.views)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView">AutenticacaoSemSenhaView (classe em apps.eol_autenticacao.api.views)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoView">AutenticacaoView (classe em apps.eol_autenticacao.api.views)</a>
+</li>
+      <li><a href="api.html#apps.autenticacao.keycloak_admin.autenticar">autenticar() (no módulo apps.autenticacao.keycloak_admin)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.autenticar">(no módulo apps.eol_autenticacao.services.autenticacao)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.services.autenticacao_sem_senha.autenticar">(no módulo apps.eol_autenticacao.services.autenticacao_sem_senha)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.autenticar_client">autenticar_client() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api_key.AutenticacaoApiKey.authenticate">authenticate() (método apps.autenticacao.api_key.AutenticacaoApiKey)</a>
@@ -255,6 +391,24 @@
 </li>
         <li><a href="api.html#apps.core.api.views.HealthCheckView.authentication_classes">(atributo apps.core.api.views.HealthCheckView)</a>
 </li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView.authentication_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoExternaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView.authentication_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoView.authentication_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView.authentication_classes">(atributo apps.eol_autenticacao.api.views.RecuperacaoBaseView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarContaView.authentication_classes">(atributo apps.eol_autenticacao.api.views.ValidarContaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView.authentication_classes">(atributo apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView.authentication_classes">(atributo apps.eol_autenticacao_sgp.api.views.DadosUsuarioView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView.authentication_classes">(atributo apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView.authentication_classes">(atributo apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView)</a>
+</li>
         <li><a href="api.html#apps.gestao_usuario.api.views.ConcederAcessoView.authentication_classes">(atributo apps.gestao_usuario.api.views.ConcederAcessoView)</a>
 </li>
         <li><a href="api.html#apps.gestao_usuario.api.views.ConsultarIdentidadeView.authentication_classes">(atributo apps.gestao_usuario.api.views.ConsultarIdentidadeView)</a>
@@ -270,14 +424,36 @@
 <h2 id="B">B</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#apps.autenticacao.keycloak_admin.buscar_usuario_por_login">buscar_usuario_por_login() (no módulo apps.autenticacao.keycloak_admin)</a>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.buscar_usuario_compatibilidade">buscar_usuario_compatibilidade() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.buscar_usuario_compatibilidade">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
 </li>
+      </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.buscar_usuario_por_login">buscar_usuario_por_login() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.buscar_usuario_por_login">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+        <li><a href="api.html#apps.autenticacao.keycloak_admin.buscar_usuario_por_login">(no módulo apps.autenticacao.keycloak_admin)</a>
+</li>
+      </ul></li>
   </ul></td>
 </tr></table>
 
 <h2 id="C">C</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoDadosAcessoSGP.carregar">carregar() (método apps.eol_autenticacao_sgp.services.ServicoDadosAcessoSGP)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoDadosUsuario.carregar">(método apps.eol_autenticacao_sgp.services.ServicoDadosUsuario)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoPermissoesPerfil.carregar">(método apps.eol_autenticacao_sgp.services.ServicoPermissoesPerfil)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer.claims">claims (atributo apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ClientTokenRequestSerializer.client_id">client_id (atributo apps.autenticacao.api.serializers.ClientTokenRequestSerializer)</a>
@@ -292,18 +468,56 @@
 </li>
       <li><a href="api.html#apps.autenticacao.api.views.ClientTokenView">ClientTokenView (classe em apps.autenticacao.api.views)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.core.http_client.ServiceClient.close">close() (método apps.core.http_client.ServiceClient)</a>
 </li>
       <li><a href="api.html#apps.core.api_clients.close_api_clients">close_api_clients() (no módulo apps.core.api_clients)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao.codigo_rf">codigo_rf (atributo apps.eol_autenticacao.services.autenticacao.DadosAutenticacao)</a>
 </li>
       <li><a href="api.html#apps.gestao_usuario.api.serializers.ConcederAcessoSerializer">ConcederAcessoSerializer (classe em apps.gestao_usuario.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.gestao_usuario.api.views.ConcederAcessoView">ConcederAcessoView (classe em apps.gestao_usuario.api.views)</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ConsultaAbrangenciaError">ConsultaAbrangenciaError</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ConsultaPermissoesPerfilError">ConsultaPermissoesPerfilError</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.ConsultaPermissoesPerfilRequestSerializer">ConsultaPermissoesPerfilRequestSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.consultar_dados_conta">consultar_dados_conta() (no módulo apps.eol_autenticacao.services.autenticacao)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.consultar_dados_usuario">consultar_dados_usuario() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.consultar_dados_usuario">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.services.consulta_usuario.consultar_dados_usuario">(no módulo apps.eol_autenticacao.services.consulta_usuario)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.gestao_usuario.api.views.ConsultarIdentidadeView">ConsultarIdentidadeView (classe em apps.gestao_usuario.api.views)</a>
 </li>
+      <li><a href="api.html#apps.provedores.excecoes.ConsultaUsuariosIndisponivelError">ConsultaUsuariosIndisponivelError</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.ContaJaExisteError">ContaJaExisteError</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.ContaNaoEncontradaError">ContaNaoEncontradaError</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.contexto">contexto (propriedade apps.provedores.contratos.ProvedorIdentidade )</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.contexto">(propriedade apps.provedores.keycloak.ProvedorKeycloak )</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.cpf">cpf (atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.criar_usuario">criar_usuario() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.criar_usuario">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.gestao_usuario.api.serializers.CriarUsuarioSerializer">CriarUsuarioSerializer (classe em apps.gestao_usuario.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.gestao_usuario.api.views.CriarUsuarioView">CriarUsuarioView (classe em apps.gestao_usuario.api.views)</a>
@@ -316,16 +530,36 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.serializers.DadosAcessoResponseSerializer">DadosAcessoResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGP">DadosAcessoSGP (classe em apps.eol_autenticacao_sgp.services)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGPError">DadosAcessoSGPError</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.DadosAcessoSGPRequestSerializer">DadosAcessoSGPRequestSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.DadosAcessoSGPResponseSerializer">DadosAcessoSGPResponseSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView">DadosAcessoSGPView (classe em apps.eol_autenticacao_sgp.api.views)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.api.views.DadosAcessoView">DadosAcessoView (classe em apps.autenticacao.api.views)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao">DadosAutenticacao (classe em apps.eol_autenticacao.services.autenticacao)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.DadosUsuarioResponseSerializer">DadosUsuarioResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
-      <li><a href="api.html#apps.autenticacao.api.views.DadosUsuarioView">DadosUsuarioView (classe em apps.autenticacao.api.views)</a>
-</li>
-      <li><a href="api.html#apps.autenticacao.keycloak_admin.decodificar_claims_token">decodificar_claims_token() (no módulo apps.autenticacao.keycloak_admin)</a>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.DadosUsuarioSerializer">DadosUsuarioSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.autenticacao.api.views.DadosUsuarioView">DadosUsuarioView (classe em apps.autenticacao.api.views)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView">(classe em apps.eol_autenticacao_sgp.api.views)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGP.data_expiracao_token">data_expiracao_token (atributo apps.eol_autenticacao_sgp.services.DadosAcessoSGP)</a>
+</li>
+      <li><a href="api.html#apps.autenticacao.keycloak_admin.decodificar_claims_token">decodificar_claims_token() (no módulo apps.autenticacao.keycloak_admin)</a>
+</li>
       <li><a href="api.html#apps.core.api.serializers.HealthStatusSerializer.dependencias">dependencias (atributo apps.core.api.serializers.HealthStatusSerializer)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer.detalhe">detalhe (atributo apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer)</a>
@@ -344,10 +578,18 @@
 <h2 id="E">E</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.eh_candidato_externo">eh_candidato_externo() (no módulo apps.eol_autenticacao.services.autenticacao)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.email">email (atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.encerrar_sessao">encerrar_sessao() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.ErroConsultaUsuariosSerializer">ErroConsultaUsuariosSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.consulta_usuario.existe_email_em_outro_usuario">existe_email_em_outro_usuario() (no módulo apps.eol_autenticacao.services.consulta_usuario)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer.expirado">expirado (atributo apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ClientTokenResponseSerializer.expires_in">expires_in (atributo apps.autenticacao.api.serializers.ClientTokenResponseSerializer)</a>
@@ -371,6 +613,16 @@
 </li>
         <li><a href="api.html#apps.core.http_client.ServiceClient.get">(método apps.core.http_client.ServiceClient)</a>
 </li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView.get">(método apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView.get">(método apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView.get">(método apps.eol_autenticacao_sgp.api.views.DadosUsuarioView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView.get">(método apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView.get">(método apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView)</a>
+</li>
         <li><a href="api.html#apps.gestao_usuario.api.views.ConsultarIdentidadeView.get">(método apps.gestao_usuario.api.views.ConsultarIdentidadeView)</a>
 </li>
       </ul></li>
@@ -384,11 +636,29 @@
 <h2 id="H">H</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#apps.core.api.views.HealthCheckView">HealthCheckView (classe em apps.core.api.views)</a>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView.handle_exception">handle_exception() (método apps.eol_autenticacao.api.views.RecuperacaoBaseView)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.core.api.views.HealthCheckView">HealthCheckView (classe em apps.core.api.views)</a>
+</li>
       <li><a href="api.html#apps.core.api.serializers.HealthStatusSerializer">HealthStatusSerializer (classe em apps.core.api.serializers)</a>
+</li>
+  </ul></td>
+</tr></table>
+
+<h2 id="I">I</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.id">id (atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
+  </ul></td>
+</tr></table>
+
+<h2 id="J">J</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.JSONLegadoParser">JSONLegadoParser (classe em apps.eol_autenticacao.api.views)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -396,16 +666,24 @@
 <h2 id="L">L</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.listar_ids_por_email">listar_ids_por_email() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.listar_ids_por_email">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.login">login (atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.api.serializers.LoginRequestSerializer">LoginRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.LoginResponseSerializer">LoginResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.views.LoginView">LoginView (classe em apps.autenticacao.api.views)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.LogoutNotificacaoRequestSerializer">LogoutNotificacaoRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.views.LogoutNotificacaoView">LogoutNotificacaoView (classe em apps.autenticacao.api.views)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.LogoutRequestSerializer">LogoutRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
@@ -420,6 +698,8 @@
 <h2 id="M">M</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.JSONLegadoParser.media_type">media_type (atributo apps.eol_autenticacao.api.views.JSONLegadoParser)</a>
+</li>
       <li>
     module
 
@@ -448,11 +728,35 @@
 </li>
         <li><a href="api.html#module-apps.core.http_client">apps.core.http_client</a>
 </li>
+        <li><a href="api.html#module-apps.eol_autenticacao.api.views">apps.eol_autenticacao.api.views</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.autenticacao">apps.eol_autenticacao.services.autenticacao</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.autenticacao_sem_senha">apps.eol_autenticacao.services.autenticacao_sem_senha</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.consulta_usuario">apps.eol_autenticacao.services.consulta_usuario</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao.services.recuperacao_senha">apps.eol_autenticacao.services.recuperacao_senha</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.api.serializers">apps.eol_autenticacao_sgp.api.serializers</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.api.views">apps.eol_autenticacao_sgp.api.views</a>
+</li>
+        <li><a href="api.html#module-apps.eol_autenticacao_sgp.services">apps.eol_autenticacao_sgp.services</a>
+</li>
         <li><a href="api.html#module-apps.gestao_usuario.api.serializers">apps.gestao_usuario.api.serializers</a>
 </li>
         <li><a href="api.html#module-apps.gestao_usuario.api.views">apps.gestao_usuario.api.views</a>
 </li>
         <li><a href="api.html#module-apps.gestao_usuario.cliente_etl">apps.gestao_usuario.cliente_etl</a>
+</li>
+        <li><a href="api.html#module-apps.provedores.contratos">apps.provedores.contratos</a>
+</li>
+        <li><a href="api.html#module-apps.provedores.excecoes">apps.provedores.excecoes</a>
+</li>
+        <li><a href="api.html#module-apps.provedores.fabrica">apps.provedores.fabrica</a>
+</li>
+        <li><a href="api.html#module-apps.provedores.keycloak">apps.provedores.keycloak</a>
 </li>
       </ul></li>
   </ul></td>
@@ -462,15 +766,49 @@
   </ul></td>
 </tr></table>
 
+<h2 id="N">N</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao.nome">nome (atributo apps.eol_autenticacao.services.autenticacao.DadosAutenticacao)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.nome">(atributo apps.provedores.contratos.UsuarioIdentidade)</a>
+</li>
+      </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.normalizar_uuid">normalizar_uuid() (no módulo apps.eol_autenticacao.services.recuperacao_senha)</a>
+</li>
+  </ul></td>
+</tr></table>
+
 <h2 id="O">O</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.obter_admin_keycloak">obter_admin_keycloak() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.obter_dados_usuario">obter_dados_usuario() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.obter_id_por_login">obter_id_por_login() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.obter_id_por_login">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.autenticacao.keycloak_admin.obter_openid_keycloak">obter_openid_keycloak() (no módulo apps.autenticacao.keycloak_admin)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.fabrica.obter_provedor_autorizacao">obter_provedor_autorizacao() (no módulo apps.provedores.fabrica)</a>
+</li>
+      <li><a href="api.html#apps.provedores.fabrica.obter_provedor_identidade">obter_provedor_identidade() (no módulo apps.provedores.fabrica)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.obter_usuario">obter_usuario() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.obter_usuario">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api.serializers.OperacaoConfirmadaResponseSerializer">OperacaoConfirmadaResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
   </ul></td>
@@ -479,6 +817,14 @@
 <h2 id="P">P</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.AlterarSenhaView.parser_classes">parser_classes (atributo apps.eol_autenticacao.api.views.AlterarSenhaView)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoView.parser_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView.parser_classes">(atributo apps.eol_autenticacao.api.views.RecuperacaoBaseView)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api.serializers.PerfilSerializer">PerfilSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.PerfisPorLoginResponseSerializer">PerfisPorLoginResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
@@ -486,6 +832,32 @@
       <li><a href="api.html#apps.autenticacao.api.views.PerfisPorLoginView">PerfisPorLoginView (classe em apps.autenticacao.api.views)</a>
 </li>
       <li><a href="api.html#apps.core.api.views.HealthCheckView.permission_classes">permission_classes (atributo apps.core.api.views.HealthCheckView)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView.permission_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoExternaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView.permission_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoView.permission_classes">(atributo apps.eol_autenticacao.api.views.AutenticacaoView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView.permission_classes">(atributo apps.eol_autenticacao.api.views.RecuperacaoBaseView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarContaView.permission_classes">(atributo apps.eol_autenticacao.api.views.ValidarContaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView.permission_classes">(atributo apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView.permission_classes">(atributo apps.eol_autenticacao_sgp.api.views.DadosUsuarioView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView.permission_classes">(atributo apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView.permission_classes">(atributo apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGP.permissoes">permissoes (atributo apps.eol_autenticacao_sgp.services.DadosAcessoSGP)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView">PermissoesPerfilView (classe em apps.eol_autenticacao_sgp.api.views)</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.PoliticaSenhaIncompativelError">PoliticaSenhaIncompativelError</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.views.ClientTokenView.post">post() (método apps.autenticacao.api.views.ClientTokenView)</a>
 
@@ -508,6 +880,18 @@
 </li>
         <li><a href="api.html#apps.core.http_client.ServiceClient.post">(método apps.core.http_client.ServiceClient)</a>
 </li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AlterarSenhaView.post">(método apps.eol_autenticacao.api.views.AlterarSenhaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView.post">(método apps.eol_autenticacao.api.views.AutenticacaoExternaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.AutenticacaoView.post">(método apps.eol_autenticacao.api.views.AutenticacaoView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperarSenhaView.post">(método apps.eol_autenticacao.api.views.RecuperarSenhaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarContaView.post">(método apps.eol_autenticacao.api.views.ValidarContaView)</a>
+</li>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarTokenView.post">(método apps.eol_autenticacao.api.views.ValidarTokenView)</a>
+</li>
         <li><a href="api.html#apps.gestao_usuario.api.views.ConcederAcessoView.post">(método apps.gestao_usuario.api.views.ConcederAcessoView)</a>
 </li>
         <li><a href="api.html#apps.gestao_usuario.api.views.CriarUsuarioView.post">(método apps.gestao_usuario.api.views.CriarUsuarioView)</a>
@@ -517,6 +901,18 @@
       </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.preparar_alteracao_senha">preparar_alteracao_senha() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.preparar_alteracao_senha">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade">ProvedorIdentidade (classe em apps.provedores.contratos)</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.ProvedorIndisponivelError">ProvedorIndisponivelError</a>
+</li>
+      <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak">ProvedorKeycloak (classe em apps.provedores.keycloak)</a>
+</li>
       <li><a href="api.html#apps.core.http_client.ServiceClient.put">put() (método apps.core.http_client.ServiceClient)</a>
 </li>
   </ul></td>
@@ -525,17 +921,29 @@
 <h2 id="R">R</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView">RecuperacaoBaseView (classe em apps.eol_autenticacao.api.views)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.RecuperacaoSenhaError">RecuperacaoSenhaError</a>
+</li>
       <li><a href="api.html#apps.autenticacao.api.serializers.RecuperarSenhaRequestSerializer">RecuperarSenhaRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.views_credenciais.RecuperarSenhaView">RecuperarSenhaView (classe em apps.autenticacao.api.views_credenciais)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.RecuperarSenhaView">(classe em apps.eol_autenticacao.api.views)</a>
 </li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.redefinir_senha">redefinir_senha() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView.renderer_classes">renderer_classes (atributo apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView)</a>
+</li>
       <li><a href="api.html#apps.core.http.resposta_do_servico">resposta_do_servico() (no módulo apps.core.http)</a>
 </li>
       <li><a href="api.html#apps.gestao_usuario.api.serializers.RespostaGenericaSerializer">RespostaGenericaSerializer (classe em apps.gestao_usuario.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade.rf">rf (atributo apps.provedores.contratos.UsuarioIdentidade)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -543,33 +951,73 @@
 <h2 id="S">S</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao.senha_padrao">senha_padrao (atributo apps.eol_autenticacao.services.autenticacao.DadosAutenticacao)</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.SenhaForaPoliticaError">SenhaForaPoliticaError</a>
+</li>
+      <li><a href="api.html#apps.provedores.excecoes.SenhaNoHistoricoError">SenhaNoHistoricoError</a>
+</li>
       <li><a href="api.html#apps.core.http_client.ServiceClient">ServiceClient (classe em apps.core.http_client)</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoDadosAcessoSGP">ServicoDadosAcessoSGP (classe em apps.eol_autenticacao_sgp.services)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoDadosUsuario">ServicoDadosUsuario (classe em apps.eol_autenticacao_sgp.services)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.services.ServicoPermissoesPerfil">ServicoPermissoesPerfil (classe em apps.eol_autenticacao_sgp.services)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.gestao_usuario.api.serializers.SincronizarUsuarioSerializer">SincronizarUsuarioSerializer (classe em apps.gestao_usuario.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.gestao_usuario.api.views.SincronizarUsuarioView">SincronizarUsuarioView (classe em apps.gestao_usuario.api.views)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.serializers.SistemaSerializer">SistemaSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.SistemasPorLoginResponseSerializer">SistemasPorLoginResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.views.SistemasPorLoginView">SistemasPorLoginView (classe em apps.autenticacao.api.views)</a>
 </li>
-      <li><a href="api.html#apps.core.api.serializers.HealthStatusSerializer.status">status (atributo apps.core.api.serializers.HealthStatusSerializer)</a>
+      <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.solicitar">solicitar() (no módulo apps.eol_autenticacao.services.recuperacao_senha)</a>
 </li>
+      <li><a href="api.html#apps.core.api.serializers.HealthStatusSerializer.status">status (atributo apps.core.api.serializers.HealthStatusSerializer)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.RecuperacaoSenhaError.status">(atributo apps.eol_autenticacao.services.recuperacao_senha.RecuperacaoSenhaError)</a>
+</li>
+      </ul></li>
   </ul></td>
 </tr></table>
 
 <h2 id="T">T</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenRequestSerializer.token">token (atributo apps.autenticacao.api.serializers.ValidarClientTokenRequestSerializer)</a>
+      <li><a href="api.html#apps.provedores.excecoes.TempoLimiteProvedorError">TempoLimiteProvedorError</a>
 </li>
+      <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenRequestSerializer.token">token (atributo apps.autenticacao.api.serializers.ValidarClientTokenRequestSerializer)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGP.token">(atributo apps.eol_autenticacao_sgp.services.DadosAcessoSGP)</a>
+</li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api.html#apps.autenticacao.api.serializers.ClientTokenResponseSerializer.token_type">token_type (atributo apps.autenticacao.api.serializers.ClientTokenResponseSerializer)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.tratar_conta_inativa">tratar_conta_inativa() (no módulo apps.eol_autenticacao.services.autenticacao)</a>
+</li>
+  </ul></td>
+</tr></table>
+
+<h2 id="U">U</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao.usuario_id">usuario_id (atributo apps.eol_autenticacao.services.autenticacao.DadosAutenticacao)</a>
+</li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.provedores.contratos.UsuarioIdentidade">UsuarioIdentidade (classe em apps.provedores.contratos)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.consulta_usuario.UsuarioNaoEncontradoError">UsuarioNaoEncontradoError</a>
 </li>
   </ul></td>
 </tr></table>
@@ -577,6 +1025,16 @@
 <h2 id="V">V</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao.services.recuperacao_senha.validar">validar() (no módulo apps.eol_autenticacao.services.recuperacao_senha)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao.services.consulta_usuario.validar_conta">validar_conta() (no módulo apps.eol_autenticacao.services.consulta_usuario)</a>
+</li>
+      <li><a href="api.html#apps.provedores.contratos.ProvedorIdentidade.validar_credenciais">validar_credenciais() (método apps.provedores.contratos.ProvedorIdentidade)</a>
+
+      <ul>
+        <li><a href="api.html#apps.provedores.keycloak.ProvedorKeycloak.validar_credenciais">(método apps.provedores.keycloak.ProvedorKeycloak)</a>
+</li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.keycloak_admin.validar_token_client">validar_token_client() (no módulo apps.autenticacao.keycloak_admin)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenRequestSerializer">ValidarClientTokenRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
@@ -585,16 +1043,30 @@
 </li>
       <li><a href="api.html#apps.autenticacao.api.views.ValidarClientTokenView">ValidarClientTokenView (classe em apps.autenticacao.api.views)</a>
 </li>
+      <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarContaView">ValidarContaView (classe em apps.eol_autenticacao.api.views)</a>
+</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.ValidarEmailExistenteRequestSerializer">ValidarEmailExistenteRequestSerializer (classe em apps.eol_autenticacao_sgp.api.serializers)</a>
+</li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView">ValidarEmailExistenteView (classe em apps.eol_autenticacao_sgp.api.views)</a>
+</li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarTokenRequestSerializer">ValidarTokenRequestSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarTokenResponseSerializer">ValidarTokenResponseSerializer (classe em apps.autenticacao.api.serializers)</a>
 </li>
       <li><a href="api.html#apps.autenticacao.api.views.ValidarTokenView">ValidarTokenView (classe em apps.autenticacao.api.views)</a>
+
+      <ul>
+        <li><a href="api.html#apps.eol_autenticacao.api.views.ValidarTokenView">(classe em apps.eol_autenticacao.api.views)</a>
 </li>
-      <li><a href="api.html#apps.gestao_usuario.api.serializers.CriarUsuarioSerializer.validate">validate() (método apps.gestao_usuario.api.serializers.CriarUsuarioSerializer)</a>
+      </ul></li>
+      <li><a href="api.html#apps.eol_autenticacao_sgp.api.serializers.DadosAcessoSGPRequestSerializer.validate">validate() (método apps.eol_autenticacao_sgp.api.serializers.DadosAcessoSGPRequestSerializer)</a>
+
+      <ul>
+        <li><a href="api.html#apps.gestao_usuario.api.serializers.CriarUsuarioSerializer.validate">(método apps.gestao_usuario.api.serializers.CriarUsuarioSerializer)</a>
 </li>
+      </ul></li>
       <li><a href="api.html#apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer.valido">valido (atributo apps.autenticacao.api.serializers.ValidarClientTokenResponseSerializer)</a>
 </li>
   </ul></td>

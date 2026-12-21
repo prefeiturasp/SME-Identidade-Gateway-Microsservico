@@ -1,0 +1,391 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.provedores.contratos &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.provedores.contratos</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.provedores.contratos</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Contrato de identidade independente da implementação do provedor."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Literal</span><span class="p">,</span> <span class="n">Protocol</span><span class="p">,</span> <span class="n">TypedDict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span>
+
+
+<div class="viewcode-block" id="UsuarioIdentidade">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.UsuarioIdentidade">[documentos]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">UsuarioIdentidade</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Dados da conta usados pelas regras de recuperação.</span>
+
+<span class="sd">    Attributes:</span>
+<span class="sd">        id: Identificador da conta no contexto do provedor.</span>
+<span class="sd">        login: Login cadastrado da conta.</span>
+<span class="sd">        nome: Nome completo para apresentação ao usuário.</span>
+<span class="sd">        email: Endereço cadastrado, quando disponível.</span>
+<span class="sd">        ativo: Indica se a conta está habilitada.</span>
+<span class="sd">        rf: Registro funcional, quando disponível.</span>
+<span class="sd">        cpf: CPF, quando disponível.</span>
+<span class="sd">    """</span>
+
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">login</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">ativo</span><span class="p">:</span> <span class="nb">bool</span>
+    <span class="n">rf</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">cpf</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">RecursoAutorizacao</span><span class="p">(</span><span class="n">TypedDict</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Identificador e atributos de um recurso no provedor de autorização."""</span>
+
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">atributos</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">AcessoAutorizacao</span><span class="p">(</span><span class="n">TypedDict</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Ações concedidas sobre um recurso, sem equivalências legadas."""</span>
+
+    <span class="n">recurso</span><span class="p">:</span> <span class="n">RecursoAutorizacao</span>
+    <span class="n">acoes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">ProvedorAutorizacao</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Consulta de concessões por perfil independente do fornecedor."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">consultar</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">perfil</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span> <span class="n">sistema</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1000</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">AcessoAutorizacao</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Retorna recursos e nomes das ações concedidas ao perfil."""</span>
+        <span class="o">...</span>
+
+
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">UsuarioIdentidadeCompatibilidade</span><span class="p">(</span><span class="n">UsuarioIdentidade</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Dados da conta usados na autenticação compatível com o EOL.</span>
+
+<span class="sd">    Attributes:</span>
+<span class="sd">        id_coresso: Identificador da conta no CoreSSO, quando disponível.</span>
+<span class="sd">        precisa_atualizar_senha: Indica troca de senha obrigatória.</span>
+<span class="sd">        acoes_obrigatorias: Ações pendentes no momento da consulta ao provedor.</span>
+<span class="sd">    """</span>
+
+    <span class="n">id_coresso</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">precisa_atualizar_senha</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">acoes_obrigatorias</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+
+
+<span class="n">ResultadoValidacaoCredenciais</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span>
+    <span class="s2">"credencial_valida"</span><span class="p">,</span> <span class="s2">"credencial_rejeitada"</span><span class="p">,</span> <span class="s2">"troca_obrigatoria"</span>
+<span class="p">]</span>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProvedorIdentidade</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Operações de autenticação, cadastro e gestão de credenciais."""</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">contexto</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Retorna o contexto que separa as contas do provedor.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Identificador estável do contexto de identidade.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span>
+
+<div class="viewcode-block" id="ProvedorIdentidade.buscar_usuario_por_login">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.buscar_usuario_por_login">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">buscar_usuario_por_login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidade</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Busca uma conta pelo login exato.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login cadastrado, sem busca alternativa por atributos.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta normalizada ou None quando não encontrada.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.obter_id_por_login">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.obter_id_por_login">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">obter_id_por_login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Resolve RF, CPF, e-mail ou username para o ID da conta.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            ID da conta ou None quando o login não existir.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ConsultaUsuariosIndisponivelError: Se a consulta falhar.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.buscar_usuario_compatibilidade">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.buscar_usuario_compatibilidade">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">buscar_usuario_compatibilidade</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Busca pelo login exato e inclui o identificador do CoreSSO.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta normalizada ou None quando o login não existir.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ProvedorIndisponivelError: Se a consulta falhar.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.listar_ids_por_email">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.listar_ids_por_email">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">listar_ids_por_email</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Retorna os IDs de todas as contas com o e-mail exato.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ConsultaUsuariosIndisponivelError: Se a consulta falhar.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.consultar_dados_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.consultar_dados_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">consultar_dados_usuario</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta os dados cadastrais por RF, CPF, e-mail ou username.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Dados da conta ou None quando o login não existir.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ConsultaUsuariosIndisponivelError: Se a consulta falhar.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.obter_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.obter_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">obter_usuario</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta uma conta pelo identificador persistido.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no contexto atual.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta normalizada pelo adaptador.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ContaNaoEncontradaError: Se a conta não existir.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.preparar_alteracao_senha">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.preparar_alteracao_senha">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">preparar_alteracao_senha</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">historico_minimo</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Verifica a política e prepara uma senha definitiva.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta.</span>
+<span class="sd">            historico_minimo: Quantidade mínima de senhas no histórico.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            PoliticaSenhaIncompativelError: Se o histórico não for atendido.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.alterar_senha">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.alterar_senha">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">alterar_senha</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Define uma senha definitiva para a conta.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta.</span>
+<span class="sd">            senha: Nova credencial, já validada pelas regras da aplicação.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            AlteracaoSenhaRejeitadaError: Se o provedor confirmar rejeição.</span>
+<span class="sd">            ProvedorIndisponivelError: Se o resultado não puder ser confirmado.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.alterar_nome">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.alterar_nome">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">alterar_nome</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Defina o nome completo da conta.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta.</span>
+<span class="sd">            nome: Novo nome completo.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            AlteracaoNomeRejeitadaError: Se o nome for vazio ou rejeitado.</span>
+<span class="sd">            ProvedorIndisponivelError: Se o resultado não puder ser confirmado.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.criar_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.criar_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">criar_usuario</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">rf</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">cpf</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Provisiona uma conta a partir do cadastro do EOL.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login desejado para a conta.</span>
+<span class="sd">            senha: Senha inicial da conta.</span>
+<span class="sd">            nome: Nome completo do usuário.</span>
+<span class="sd">            email: Endereço cadastrado, quando disponível.</span>
+<span class="sd">            rf: Registro funcional confirmado no EOL.</span>
+<span class="sd">            cpf: CPF confirmado no EOL.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta criada com identificador de compatibilidade persistido.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ContaJaExisteError: Se o provedor confirmar conflito de cadastro.</span>
+<span class="sd">            TempoLimiteProvedorError: Se a operação exceder o tempo limite.</span>
+<span class="sd">            ProvedorIndisponivelError: Se a criação falhar ou for incerta.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+
+
+<div class="viewcode-block" id="ProvedorIdentidade.validar_credenciais">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.contratos.ProvedorIdentidade.validar_credenciais">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">validar_credenciais</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ResultadoValidacaoCredenciais</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Verifica a senha da conta conhecida pelo provedor.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            conta: Conta localizada previamente pelo login exato.</span>
+<span class="sd">            senha: Credencial recebida do usuário.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resultado da validação. A troca obrigatória exige comprovação da</span>
+<span class="sd">            senha e de que essa é a única ação obrigatória pendente.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            TempoLimiteProvedorError: Se a operação exceder o tempo limite.</span>
+<span class="sd">            ProvedorIndisponivelError: Se a validação falhar tecnicamente.</span>
+<span class="sd">        """</span>
+        <span class="o">...</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

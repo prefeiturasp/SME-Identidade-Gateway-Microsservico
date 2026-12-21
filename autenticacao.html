@@ -14,14 +14,14 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=2346ddef"></script>
+      <script src="_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/translations.js?v=71a39b36"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Índice" href="genindex.html" />
     <link rel="search" title="Buscar" href="search.html" />
-    <link rel="next" title="Gestão de Usuário" href="gestao_usuario.html" />
+    <link rel="next" title="Autenticação no Keycloak" href="autenticacao_keycloak.html" />
     <link rel="prev" title="SME Identidade Gateway Microsserviço" href="index.html" /> 
 </head>
 
@@ -70,7 +70,11 @@
 </li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a></li>
 </ul>
 
@@ -100,6 +104,9 @@
              
   <section id="autenticacao-e-niveis-de-acesso">
 <h1>Autenticação e Níveis de Acesso<a class="headerlink" href="#autenticacao-e-niveis-de-acesso" title="Link para este cabeçalho"></a></h1>
+<p>Esta página descreve os contratos próprios de autenticação e acesso do
+Gateway. A recuperação de senha com o contrato legado está documentada
+em <a class="reference internal" href="eol_autenticacao.html"><span class="std std-doc">EOL Autenticação</span></a>.</p>
 <p>Definido em <code class="docutils literal notranslate"><span class="pre">apps/autenticacao/</span></code>. Todas as rotas exigem <code class="docutils literal notranslate"><span class="pre">AutenticacaoApiKey</span></code>
 (header configurável, comparado a <code class="docutils literal notranslate"><span class="pre">settings.API_KEY</span></code> — mesmo padrão usado no
 SME-Identidade-ETL).</p>
@@ -129,16 +136,8 @@ SME-Identidade-ETL).</p>
 a mesma estratégia do comando <code class="docutils literal notranslate"><span class="pre">validar_login</span></code> do SME-Identidade-ETL: tenta
 username exato, depois os atributos customizados <code class="docutils literal notranslate"><span class="pre">rf</span></code> e <code class="docutils literal notranslate"><span class="pre">cpf</span></code>, e por
 último e-mail (se o valor contiver <code class="docutils literal notranslate"><span class="pre">&#64;</span></code>).</p>
-<p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/login/</span></code> resolve a conta e autentica a senha via
-<code class="docutils literal notranslate"><span class="pre">KeycloakOpenID.token()</span></code> (grant type <code class="docutils literal notranslate"><span class="pre">password</span></code>) — não é mock, é login
-real contra o Keycloak. Numa única resposta, também solicita ao
-SME-Identidade-Token-Microsservico a geração do <strong>token enriquecido</strong>,
-não sendo necessária uma segunda chamada para obtê-lo. <code class="docutils literal notranslate"><span class="pre">perfis</span></code> e
-<code class="docutils literal notranslate"><span class="pre">permissoes</span></code> fazem parte das claims do
-<code class="docutils literal notranslate"><span class="pre">token_enriquecido</span></code>; para obtê-los sem decodificar o JWT, usar
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/perfis/</span></code> ou
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/perfis/{perfil}/acesso/</span></code>, que retorna as
-permissões do perfil juntamente com o token.</p>
+<p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/login/</span></code> autentica o usuário no Keycloak e retorna os dados da
+conta e os tokens OIDC.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="c1">// POST /login/</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="nt">"login"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span><span class="p">,</span>
@@ -163,27 +162,15 @@ permissões do perfil juntamente com o token.</p>
 <span class="w">  </span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"access_token"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eyJhbGci..."</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"refresh_token"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eyJhbGci..."</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"expires_in"</span><span class="p">:</span><span class="w"> </span><span class="mi">300</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"token_enriquecido"</span><span class="p">:</span><span class="w"> </span><span class="s2">"eyJhbGci..."</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"data_expiracao_token_enriquecido"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-07-20T10:14:34-03:00"</span>
+<span class="w">  </span><span class="nt">"expires_in"</span><span class="p">:</span><span class="w"> </span><span class="mi">300</span>
 <span class="p">}</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">roles</span></code> vem no formato bruto do Keycloak (<code class="docutils literal notranslate"><span class="pre">realm_access</span></code>/<code class="docutils literal notranslate"><span class="pre">resource_access</span></code>),
-extraído direto dos claims do access token — sem filtragem ou renomeação.
-Depende dos protocol mappers configurados no client de login
-(<code class="docutils literal notranslate"><span class="pre">KEYCLOAK_LOGIN_CLIENT_ID</span></code>); <code class="docutils literal notranslate"><span class="pre">admin-cli</span></code> não os inclui, <code class="docutils literal notranslate"><span class="pre">auto-servico-qa</span></code>
-sim.</p>
-<p><code class="docutils literal notranslate"><span class="pre">token_enriquecido</span></code> <strong>não é</strong> o <code class="docutils literal notranslate"><span class="pre">access_token</span></code> OIDC do Keycloak — é um JWT
-emitido pelo SME-Identidade-Token-Microsservico, com as claims de
-perfis/permissões já embutidas para o cliente consumir sem precisar de
-outra chamada. O token enriquecido carrega o contexto de autorização do
-usuário e é obtido pelo Gateway junto ao
-SME-Identidade-Token-Microsservico durante o fluxo de autenticação.</p>
-<p>Se o usuário não tiver projeção no SME-Identidade-Token-Microsservico
-(ou o serviço estiver fora do ar), o login <strong>não falha</strong> —
-<code class="docutils literal notranslate"><span class="pre">token_enriquecido</span></code> e sua data de expiração não são retornados na
-resposta.</p>
+extraído diretamente das claims do access token, sem filtragem ou renomeação.
+Os identificadores de sistemas e os nomes de roles do exemplo são
+ilustrativos. Os protocol mappers do client OIDC estão descritos em
+<a class="reference internal" href="autenticacao_keycloak.html"><span class="std std-doc">Autenticação no Keycloak</span></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/dados/</span></code> retorna o mesmo formato, <strong>sem</strong> <code class="docutils literal notranslate"><span class="pre">roles</span></code> e
 sem os tokens (mesma resolução de <code class="docutils literal notranslate"><span class="pre">login</span></code>, sem autenticar senha). Montar
 <code class="docutils literal notranslate"><span class="pre">roles</span></code> aqui exigiria iterar todos os clients do realm via Admin API (~9
@@ -312,13 +299,7 @@ Keycloak o <code class="docutils literal notranslate"><span class="pre">refresh_
 </tr>
 </tbody>
 </table>
-<p>Consulta avulsa — útil para recarregar perfis/permissões sem logar de
-novo. <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/login/</span></code> já traz tudo isso numa única resposta (ver seção
-acima); estas rotas não são o único caminho para obter o token
-enriquecido.</p>
-<p>Ambas resolvem a conta do usuário no Keycloak (via
-<code class="docutils literal notranslate"><span class="pre">keycloak_admin.obter_dados_usuario</span></code>, mesma normalização usada em
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/dados/</span></code>).</p>
+<p>Essas rotas resolvem a conta do usuário no Keycloak.</p>
 <p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/perfis/</span></code> consulta os perfis de acesso do usuário
 no SME-Identidade-Token-Microsservico. Já
 <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/perfis/{perfil}/acesso/</span></code> solicita ao
@@ -475,30 +456,6 @@ ar.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">X-API-Key</span></code></p></td>
 <td><p>Header onde a chave é enviada</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_URL_SERVIDOR</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">https://localhost:8080/</span></code></p></td>
-<td><p>URL do Keycloak</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_REALM</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">COTIC</span></code></p></td>
-<td><p>Realm de destino</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_USUARIO_ADMIN</span></code> / <code class="docutils literal notranslate"><span class="pre">KEYCLOAK_SENHA_ADMIN</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">admin</span></code> / <code class="docutils literal notranslate"><span class="pre">admin</span></code></p></td>
-<td><p>Credenciais do <code class="docutils literal notranslate"><span class="pre">KeycloakAdmin</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_VERIFICAR_SSL</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
-<td><p>Verificação de certificado TLS</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_LOGIN_CLIENT_ID</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">auto-servico-qa</span></code></p></td>
-<td><p>Client OIDC usado no login (grant <code class="docutils literal notranslate"><span class="pre">password</span></code>) — precisa ter Direct Access Grants habilitado e os protocol mappers de <code class="docutils literal notranslate"><span class="pre">realm_access</span></code>/<code class="docutils literal notranslate"><span class="pre">resource_access</span></code> configurados</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_LOGIN_CLIENT_SECRET</span></code></p></td>
-<td><p>vazio</p></td>
-<td><p>Secret do client de login (obrigatório — <code class="docutils literal notranslate"><span class="pre">auto-servico-qa</span></code> é confidencial)</p></td>
-</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TOKEN_MS_URL</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">http://token-ms:8000</span></code></p></td>
 <td><p>URL base do SME-Identidade-Token-Microsservico</p></td>
@@ -533,14 +490,9 @@ ar.</p>
 </tr>
 </tbody>
 </table>
-<p><code class="docutils literal notranslate"><span class="pre">KEYCLOAK_LOGIN_CLIENT_ID</span></code> é distinto de <code class="docutils literal notranslate"><span class="pre">KEYCLOAK_CLIENT_ID</span></code>: o primeiro
-autentica usuário final (login), o segundo é usado só pela Admin API para
-required actions. <code class="docutils literal notranslate"><span class="pre">auto-servico-qa</span></code> é confidencial (exige <code class="docutils literal notranslate"><span class="pre">client_secret</span></code>)
-e é o client com os protocol mappers de roles configurados no realm
-<code class="docutils literal notranslate"><span class="pre">COTIC</span></code>; <code class="docutils literal notranslate"><span class="pre">admin-cli</span></code> é público mas não inclui <code class="docutils literal notranslate"><span class="pre">realm_access</span></code>/
-<code class="docutils literal notranslate"><span class="pre">resource_access</span></code> no token. Direct Access Grants foi habilitado
-manualmente no <code class="docutils literal notranslate"><span class="pre">auto-servico-qa</span></code> via Admin API (não vem habilitado por
-padrão em clients confidenciais).</p>
+<p>As variáveis de ambiente específicas do Keycloak, incluindo as
+credenciais dos clients M2M e OIDC, são descritas na seção Configuração de
+<a class="reference internal" href="autenticacao_keycloak.html"><span class="std std-doc">Autenticação no Keycloak</span></a>.</p>
 </section>
 <hr class="docutils" />
 <section id="logout-global-endpoint-de-recepcao-sme-identidade-sso-microsservico">
@@ -633,9 +585,7 @@ solicitar um novo token quando necessário.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Authorization: Bearer &lt;access_token&gt;
 </pre></div>
 </div>
-<p>Diferente do <code class="docutils literal notranslate"><span class="pre">token_enriquecido</span></code> utilizado no fluxo de autenticação de
-usuários, este token é emitido diretamente pelo Keycloak e representa o
-sistema autenticado, não um usuário final.</p>
+<p>O token representa o sistema consumidor autenticado.</p>
 </section>
 <section id="identificacao-do-sistema-consumidor">
 <h3>Identificação do sistema consumidor<a class="headerlink" href="#identificacao-do-sistema-consumidor" title="Link para este cabeçalho"></a></h3>
@@ -753,7 +703,7 @@ SME-Identidade-Token-Microsservico.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Rodapé">
         <a href="index.html" class="btn btn-neutral float-left" title="SME Identidade Gateway Microsserviço" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Anterior</a>
-        <a href="gestao_usuario.html" class="btn btn-neutral float-right" title="Gestão de Usuário" accesskey="n" rel="next">Próximo <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="autenticacao_keycloak.html" class="btn btn-neutral float-right" title="Autenticação no Keycloak" accesskey="n" rel="next">Próximo <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

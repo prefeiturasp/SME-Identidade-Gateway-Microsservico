@@ -1,0 +1,730 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.provedores.keycloak &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.provedores.keycloak</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.provedores.keycloak</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Adaptador que traduz o contrato de identidade para a API do Keycloak."""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">asdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">uuid4</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">KeycloakAuthenticationError</span><span class="p">,</span>
+    <span class="n">KeycloakError</span><span class="p">,</span>
+    <span class="n">KeycloakGetError</span><span class="p">,</span>
+    <span class="n">KeycloakPostError</span><span class="p">,</span>
+    <span class="n">KeycloakPutError</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">requests.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Timeout</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.keycloak_admin</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">buscar_usuario_por_login</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.contratos</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ResultadoValidacaoCredenciais</span><span class="p">,</span>
+    <span class="n">UsuarioIdentidade</span><span class="p">,</span>
+    <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">,</span>
+    <span class="n">AlteracaoSenhaRejeitadaError</span><span class="p">,</span>
+    <span class="n">ConsultaUsuariosIndisponivelError</span><span class="p">,</span>
+    <span class="n">ContaJaExisteError</span><span class="p">,</span>
+    <span class="n">ContaNaoEncontradaError</span><span class="p">,</span>
+    <span class="n">PoliticaSenhaIncompativelError</span><span class="p">,</span>
+    <span class="n">ProvedorIndisponivelError</span><span class="p">,</span>
+    <span class="n">SenhaForaPoliticaError</span><span class="p">,</span>
+    <span class="n">SenhaNoHistoricoError</span><span class="p">,</span>
+    <span class="n">TempoLimiteProvedorError</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">_ATUALIZAR_SENHA</span> <span class="o">=</span> <span class="s2">"UPDATE_PASSWORD"</span>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ProvedorKeycloak</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Implementa as operações de identidade usando o SDK do Keycloak."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Inicializa o adaptador sem abrir conexão com o provedor."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_admin</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_openid</span><span class="p">:</span> <span class="n">KeycloakOpenID</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">contexto</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Retorna o realm usado como contexto de identidade.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Nome do realm configurado para este adaptador.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">)</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_cliente</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Obtém o cliente administrativo desta instância.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Cliente do SDK, criado somente na primeira chamada remota.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_admin</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_admin</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_obter_admin_keycloak</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_admin</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_cliente_openid</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeycloakOpenID</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Obtém o cliente OpenID desta instância.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Cliente do SDK, criado somente na primeira chamada remota.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_openid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_openid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_obter_openid_keycloak</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_openid</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ProvedorIndisponivelError</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Distingue tempo limite confirmado de outras falhas do SDK."""</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="p">(</span><span class="n">Timeout</span><span class="p">,</span> <span class="ne">TimeoutError</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="o">.</span><span class="n">__cause__</span><span class="p">,</span> <span class="p">(</span><span class="n">Timeout</span><span class="p">,</span> <span class="ne">TimeoutError</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="n">KeycloakError</span><span class="p">)</span> <span class="ow">and</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">504</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="n">TempoLimiteProvedorError</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">ProvedorIndisponivelError</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_executar</span><span class="p">[</span><span class="n">T</span><span class="p">](</span><span class="bp">self</span><span class="p">,</span> <span class="n">operacao</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">T</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">T</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Traduz falhas técnicas sem expor exceções do SDK.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            operacao: Chamada a executar no cliente do Keycloak.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resultado da operação administrativa.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ProvedorIndisponivelError: Se houver falha técnica.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">operacao</span><span class="p">()</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_buscar_conta_por_username</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Busca o cadastro pelo username exato, ignorando a capitalização."""</span>
+        <span class="n">usuarios</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_executar</span><span class="p">(</span>
+            <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">get_users</span><span class="p">(</span>
+                <span class="n">query</span><span class="o">=</span><span class="p">{</span><span class="s2">"username"</span><span class="p">:</span> <span class="n">login</span><span class="p">,</span> <span class="s2">"exact"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">usuarios</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="n">login_normalizado</span> <span class="o">=</span> <span class="n">login</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">usuario</span> <span class="ow">in</span> <span class="n">usuarios</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">usuario</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span>
+                <span class="n">usuario</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">),</span> <span class="nb">str</span>
+            <span class="p">):</span>
+                <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+            <span class="k">if</span> <span class="n">usuario</span><span class="p">[</span><span class="s2">"username"</span><span class="p">]</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="o">==</span> <span class="n">login_normalizado</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">usuario</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+<div class="viewcode-block" id="ProvedorKeycloak.buscar_usuario_por_login">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.buscar_usuario_por_login">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">buscar_usuario_por_login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidade</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta somente o username exato.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login cadastrado da conta.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta normalizada ou None se o username não existir.</span>
+<span class="sd">        """</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_buscar_conta_por_username</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_normalizar</span><span class="p">(</span><span class="n">conta</span><span class="p">)</span> <span class="k">if</span> <span class="n">conta</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.buscar_usuario_compatibilidade">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.buscar_usuario_compatibilidade">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">buscar_usuario_compatibilidade</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Busca pelo login exato e inclui os atributos de compatibilidade.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login cadastrado no Keycloak.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta normalizada ou None quando ausente.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ProvedorIndisponivelError: Se a consulta ou o cadastro falhar.</span>
+<span class="sd">        """</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_buscar_conta_por_username</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_normalizar_compatibilidade</span><span class="p">(</span><span class="n">conta</span><span class="p">)</span> <span class="k">if</span> <span class="n">conta</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_consultar_conta_por_login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Resolve o login legado e traduz falhas do SDK."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">buscar_usuario_por_login</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="p">,</span> <span class="n">login</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">KeycloakError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaUsuariosIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+
+<div class="viewcode-block" id="ProvedorKeycloak.obter_id_por_login">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.obter_id_por_login">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">obter_id_por_login</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Resolve RF, CPF, e-mail ou username para o ID da conta."""</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_consultar_conta_por_login</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">conta</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span> <span class="k">if</span> <span class="n">conta</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.listar_ids_por_email">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.listar_ids_por_email">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">listar_ids_por_email</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Consulta todas as contas do realm com o e-mail exato."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">contas</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">get_users</span><span class="p">(</span>
+                <span class="n">query</span><span class="o">=</span><span class="p">{</span><span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">,</span> <span class="s2">"exact"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">KeycloakError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaUsuariosIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+        <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">conta</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span> <span class="k">for</span> <span class="n">conta</span> <span class="ow">in</span> <span class="n">contas</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.consultar_dados_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.consultar_dados_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">consultar_dados_usuario</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Busca os dados cadastrais por RF, CPF, e-mail ou username."""</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_consultar_conta_por_login</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">conta</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+
+        <span class="n">atributos</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attributes"</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="n">nome</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+            <span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">[</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"firstName"</span><span class="p">),</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lastName"</span><span class="p">)])</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"kc_user_id"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+            <span class="s2">"username"</span><span class="p">:</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="s2">"nome"</span><span class="p">:</span> <span class="n">nome</span><span class="p">,</span>
+            <span class="s2">"email"</span><span class="p">:</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">),</span>
+            <span class="s2">"ativo"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">)),</span>
+            <span class="s2">"cpf"</span><span class="p">:</span> <span class="p">(</span><span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cpf"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
+            <span class="s2">"rf"</span><span class="p">:</span> <span class="p">(</span><span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rf"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
+        <span class="p">}</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_obter_conta</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Consulta o cadastro bruto e traduz a ausência de conta.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no realm.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Cadastro do Keycloak para uso interno do adaptador.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ContaNaoEncontradaError: Se o provedor responder 404.</span>
+<span class="sd">            ProvedorIndisponivelError: Se ocorrer outra falha técnica.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">get_user</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="n">KeycloakGetError</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">404</span>
+            <span class="p">):</span>
+                <span class="k">raise</span> <span class="n">ContaNaoEncontradaError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="k">return</span> <span class="n">conta</span>
+
+<div class="viewcode-block" id="ProvedorKeycloak.obter_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.obter_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">obter_usuario</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta uma conta pelo ID persistido.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no realm.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Dados da conta convertidos para o contrato da aplicação.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_normalizar</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_obter_conta</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.preparar_alteracao_senha">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.preparar_alteracao_senha">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">preparar_alteracao_senha</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">historico_minimo</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Confere o histórico e remove apenas a troca obrigatória de senha.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no realm.</span>
+<span class="sd">            historico_minimo: Quantidade mínima de senhas anteriores.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            PoliticaSenhaIncompativelError: Se o histórico for insuficiente.</span>
+<span class="sd">        """</span>
+        <span class="n">politica</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_executar</span><span class="p">(</span>
+            <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">get_realm</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">contexto</span><span class="p">)</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"passwordPolicy"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">historico</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:^|\s)passwordHistory\((\d+)\)"</span><span class="p">,</span> <span class="n">politica</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">historico</span> <span class="ow">or</span> <span class="nb">int</span><span class="p">(</span><span class="n">historico</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">&lt;</span> <span class="n">historico_minimo</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">PoliticaSenhaIncompativelError</span>
+        <span class="n">acoes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_obter_conta</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requiredActions"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="s2">"UPDATE_PASSWORD"</span> <span class="ow">in</span> <span class="n">acoes</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_executar</span><span class="p">(</span>
+                <span class="k">lambda</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">update_user</span><span class="p">(</span>
+                    <span class="n">user_id</span><span class="o">=</span><span class="n">usuario_id</span><span class="p">,</span>
+                    <span class="n">payload</span><span class="o">=</span><span class="p">{</span>
+                        <span class="s2">"requiredActions"</span><span class="p">:</span> <span class="p">[</span>
+                            <span class="n">acao</span> <span class="k">for</span> <span class="n">acao</span> <span class="ow">in</span> <span class="n">acoes</span> <span class="k">if</span> <span class="n">acao</span> <span class="o">!=</span> <span class="s2">"UPDATE_PASSWORD"</span>
+                        <span class="p">]</span>
+                    <span class="p">},</span>
+                <span class="p">)</span>
+            <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.alterar_senha">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.alterar_senha">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">alterar_senha</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Define a senha e traduz rejeições confirmadas pelo Keycloak.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no realm.</span>
+<span class="sd">            senha: Nova credencial definitiva.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            AlteracaoSenhaRejeitadaError: Se a senha não tiver sido aplicada.</span>
+<span class="sd">            ProvedorIndisponivelError: Se o resultado for incerto.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">set_user_password</span><span class="p">(</span>
+                <span class="n">user_id</span><span class="o">=</span><span class="n">usuario_id</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="n">senha</span><span class="p">,</span> <span class="n">temporary</span><span class="o">=</span><span class="kc">False</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">KeycloakPutError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">!=</span> <span class="mi">400</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="n">corpo</span> <span class="o">=</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_body</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">""</span>
+            <span class="n">resposta</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="n">corpo</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">corpo</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">)</span>
+                <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">corpo</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="s2">"invalidPasswordHistoryMessage"</span> <span class="ow">in</span> <span class="n">resposta</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">SenhaNoHistoricoError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="k">if</span> <span class="s2">"invalidPassword"</span> <span class="ow">in</span> <span class="n">resposta</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">SenhaForaPoliticaError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="k">raise</span> <span class="n">AlteracaoSenhaRejeitadaError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span></div>
+
+
+<div class="viewcode-block" id="ProvedorKeycloak.alterar_nome">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.alterar_nome">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">alterar_nome</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">usuario_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Atualize o primeiro nome e os sobrenomes da conta no Keycloak.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            usuario_id: Identificador da conta no realm.</span>
+<span class="sd">            nome: Novo nome completo.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            AlteracaoNomeRejeitadaError: Se o nome for vazio ou rejeitado.</span>
+<span class="sd">            ProvedorIndisponivelError: Se o resultado for incerto.</span>
+<span class="sd">        """</span>
+        <span class="n">partes_nome</span> <span class="o">=</span> <span class="n">nome</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">partes_nome</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">(</span><span class="s2">"Informe um nome válido."</span><span class="p">)</span>
+
+        <span class="n">primeiro_nome</span><span class="p">,</span> <span class="o">*</span><span class="n">sobrenomes</span> <span class="o">=</span> <span class="n">partes_nome</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">update_user</span><span class="p">(</span>
+                <span class="n">user_id</span><span class="o">=</span><span class="n">usuario_id</span><span class="p">,</span>
+                <span class="n">payload</span><span class="o">=</span><span class="p">{</span>
+                    <span class="s2">"firstName"</span><span class="p">:</span> <span class="n">primeiro_nome</span><span class="p">,</span>
+                    <span class="s2">"lastName"</span><span class="p">:</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sobrenomes</span><span class="p">),</span>
+                <span class="p">},</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="n">KeycloakPutError</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">400</span>
+            <span class="p">):</span>
+                <span class="k">raise</span> <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">(</span>
+                    <span class="s2">"O provedor rejeitou a alteração de nome."</span>
+                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span></div>
+
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_normalizar</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">conta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Traduz o cadastro do Keycloak para os dados da aplicação.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            conta: Cadastro bruto devolvido pelo SDK.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta sem campos específicos do Keycloak.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">UsuarioIdentidade</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">conta</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]),</span>
+            <span class="n">login</span><span class="o">=</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">nome</span><span class="o">=</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+                <span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">[</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"firstName"</span><span class="p">),</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"lastName"</span><span class="p">)])</span>
+            <span class="p">),</span>
+            <span class="n">email</span><span class="o">=</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">),</span>
+            <span class="n">ativo</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)),</span>
+            <span class="n">rf</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_atributo</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="s2">"rf"</span><span class="p">),</span>
+            <span class="n">cpf</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_atributo</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="s2">"cpf"</span><span class="p">),</span>
+        <span class="p">)</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_atributo</span><span class="p">(</span><span class="n">conta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Extrai um atributo textual, aceitando listas do Keycloak."""</span>
+        <span class="n">atributos</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attributes"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="n">valor</span> <span class="o">=</span> <span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">nome</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">valor</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="n">valor</span> <span class="o">=</span> <span class="n">valor</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">valor</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">valor</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">valor</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">valor</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_conta_eh_valida</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Confirma se a conta é elegível para autenticação."""</span>
+        <span class="n">usuario_id</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">usuario_id</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="n">acoes</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requiredActions"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">acoes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">acoes</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="n">atributos</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attributes"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">atributos</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">atributos</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">campo</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">conta</span><span class="p">[</span><span class="n">campo</span><span class="p">],</span> <span class="nb">str</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">campo</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"firstName"</span><span class="p">,</span> <span class="s2">"lastName"</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_normalizar_compatibilidade</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">conta</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Normalize o cadastro com os atributos usados pela API EOL."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_conta_eh_valida</span><span class="p">(</span><span class="n">conta</span><span class="p">)</span>
+        <span class="n">acoes</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requiredActions"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())</span>
+        <span class="k">return</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">(</span>
+            <span class="o">**</span><span class="n">asdict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_normalizar</span><span class="p">(</span><span class="n">conta</span><span class="p">)),</span>
+            <span class="n">id_coresso</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_atributo</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="s2">"id_coresso"</span><span class="p">),</span>
+            <span class="n">precisa_atualizar_senha</span><span class="o">=</span><span class="n">_ATUALIZAR_SENHA</span> <span class="ow">in</span> <span class="n">acoes</span><span class="p">,</span>
+            <span class="n">acoes_obrigatorias</span><span class="o">=</span><span class="n">acoes</span><span class="p">,</span>
+        <span class="p">)</span>
+
+<div class="viewcode-block" id="ProvedorKeycloak.validar_credenciais">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.validar_credenciais">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">validar_credenciais</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ResultadoValidacaoCredenciais</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Verifica a credencial pelo Direct Grant do Keycloak.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            conta: Cadastro obtido previamente pelo login exato.</span>
+<span class="sd">            senha: Credencial recebida do usuário.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resultado da validação, sem os tokens emitidos pelo Keycloak.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            TempoLimiteProvedorError: Se a operação exceder o tempo limite.</span>
+<span class="sd">            ProvedorIndisponivelError: Se houver falha técnica.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">token</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente_openid</span><span class="o">.</span><span class="n">token</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">login</span><span class="p">,</span> <span class="n">senha</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakPostError</span><span class="p">,</span> <span class="n">KeycloakAuthenticationError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tratar_recusa_credenciais</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="n">erro</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"access_token"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="n">token</span><span class="p">[</span><span class="s2">"access_token"</span><span class="p">]</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="k">return</span> <span class="s2">"credencial_valida"</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_tratar_recusa_credenciais</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+        <span class="n">erro</span><span class="p">:</span> <span class="n">KeycloakError</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ResultadoValidacaoCredenciais</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Interpreta uma recusa do fluxo de credenciais configurado."""</span>
+        <span class="k">if</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">400</span><span class="p">,</span> <span class="mi">401</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">corpo</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">erro</span><span class="o">.</span><span class="n">response_body</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">corpo</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="n">corpo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"invalid_grant"</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="c1"># Checar se o invalid Grant ocorreu</span>
+        <span class="c1"># apenas por conta da troca obrigatória de senha.</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">400</span>
+            <span class="ow">and</span> <span class="n">corpo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error_description"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Account is not fully set up"</span>
+            <span class="ow">and</span> <span class="n">conta</span><span class="o">.</span><span class="n">ativo</span>
+            <span class="ow">and</span> <span class="n">conta</span><span class="o">.</span><span class="n">acoes_obrigatorias</span> <span class="o">==</span> <span class="p">(</span><span class="n">_ATUALIZAR_SENHA</span><span class="p">,)</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"troca_obrigatoria"</span>
+        <span class="k">return</span> <span class="s2">"credencial_rejeitada"</span>
+
+<div class="viewcode-block" id="ProvedorKeycloak.criar_usuario">
+<a class="viewcode-back" href="../../../api.html#apps.provedores.keycloak.ProvedorKeycloak.criar_usuario">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">criar_usuario</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">rf</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">cpf</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Cria a conta no Keycloak com senha definitiva.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login do usuário.</span>
+<span class="sd">            senha: Senha inicial da conta.</span>
+<span class="sd">            nome: Nome completo do usuário.</span>
+<span class="sd">            email: E-mail cadastrado, quando disponível.</span>
+<span class="sd">            rf: Registro funcional confirmado no EOL.</span>
+<span class="sd">            cpf: CPF confirmado no EOL.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta criada com os atributos de compatibilidade persistidos.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ContaJaExisteError: Se houver conflito de cadastro.</span>
+<span class="sd">            TempoLimiteProvedorError: Se a operação exceder o tempo limite.</span>
+<span class="sd">            ProvedorIndisponivelError: Se a criação falhar ou for incerta.</span>
+<span class="sd">        """</span>
+        <span class="n">partes_nome</span> <span class="o">=</span> <span class="n">nome</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">partes_nome</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="n">primeiro_nome</span><span class="p">,</span> <span class="o">*</span><span class="n">sobrenomes</span> <span class="o">=</span> <span class="n">partes_nome</span>
+        <span class="n">payload</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"username"</span><span class="p">:</span> <span class="n">login</span><span class="p">,</span>
+            <span class="s2">"enabled"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="s2">"firstName"</span><span class="p">:</span> <span class="n">primeiro_nome</span><span class="p">,</span>
+            <span class="s2">"lastName"</span><span class="p">:</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sobrenomes</span><span class="p">),</span>
+            <span class="s2">"credentials"</span><span class="p">:</span> <span class="p">[</span>
+                <span class="p">{</span>
+                    <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"password"</span><span class="p">,</span>
+                    <span class="s2">"value"</span><span class="p">:</span> <span class="n">senha</span><span class="p">,</span>
+                    <span class="s2">"temporary"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+                <span class="p">}</span>
+            <span class="p">],</span>
+            <span class="s2">"attributes"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">"cpf"</span><span class="p">:</span> <span class="p">[</span><span class="n">cpf</span><span class="p">],</span>
+                <span class="s2">"rf"</span><span class="p">:</span> <span class="p">[</span><span class="n">rf</span><span class="p">],</span>
+                <span class="s2">"fonte"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"eol"</span><span class="p">],</span>
+                <span class="s2">"id_coresso"</span><span class="p">:</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">uuid4</span><span class="p">())],</span>
+            <span class="p">},</span>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="n">email</span><span class="p">:</span>
+            <span class="n">payload</span><span class="p">[</span><span class="s2">"email"</span><span class="p">]</span> <span class="o">=</span> <span class="n">email</span>
+
+        <span class="n">usuario_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_criar_conta</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">cadastro</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_obter_conta</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">ContaNaoEncontradaError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_normalizar_compatibilidade</span><span class="p">(</span><span class="n">cadastro</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_criar_conta</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Envia o cadastro e valida o identificador devolvido pelo SDK."""</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">usuario_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cliente</span><span class="o">.</span><span class="n">create_user</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="n">KeycloakPostError</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">409</span>
+            <span class="p">):</span>
+                <span class="k">raise</span> <span class="n">ContaJaExisteError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">_erro_operacao</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="c1"># O SDK extrai o identificador do cabeçalho Location.</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">usuario_id</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">usuario_id</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="n">ProvedorIndisponivelError</span>
+        <span class="k">return</span> <span class="n">usuario_id</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_obter_admin_keycloak</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">max_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Inicializa o cliente administrativo do Keycloak.</span>
+
+<span class="sd">        Utiliza uma Service Account dedicada ao Gateway, autenticada</span>
+<span class="sd">        via client_credentials no realm configurado. As operações</span>
+<span class="sd">        administrativas são autorizadas conforme as permissões</span>
+<span class="sd">        atribuídas à conta de serviço.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            max_retries: Número máximo de tentativas adicionais</span>
+<span class="sd">                nas requisições HTTP ao Keycloak.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Instância de KeycloakAdmin configurada para autenticação</span>
+<span class="sd">            administrativa via M2M.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakAdmin</span>
+
+        <span class="k">return</span> <span class="n">KeycloakAdmin</span><span class="p">(</span>
+            <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
+            <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_CLIENT_ID</span><span class="p">,</span>
+            <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_CLIENT_SECRET</span><span class="p">,</span>
+            <span class="n">grant_type</span><span class="o">=</span><span class="s2">"client_credentials"</span><span class="p">,</span>
+            <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
+            <span class="n">user_realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
+            <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
+            <span class="n">max_retries</span><span class="o">=</span><span class="n">max_retries</span><span class="p">,</span>
+        <span class="p">)</span>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_obter_openid_keycloak</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeycloakOpenID</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Inicializa o cliente OpenID Connect do Gateway.</span>
+
+<span class="sd">        Utiliza um client confidencial dedicado à autenticação dos</span>
+<span class="sd">        usuários finais via password grant, à emissão de tokens</span>
+<span class="sd">        e ao encerramento de sessões no realm configurado.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Instância de KeycloakOpenID configurada para autenticação</span>
+<span class="sd">            e gerenciamento de sessões dos usuários.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
+
+        <span class="k">return</span> <span class="n">KeycloakOpenID</span><span class="p">(</span>
+            <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
+            <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_ID</span><span class="p">,</span>
+            <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET</span><span class="p">,</span>
+            <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
+            <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
+        <span class="p">)</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

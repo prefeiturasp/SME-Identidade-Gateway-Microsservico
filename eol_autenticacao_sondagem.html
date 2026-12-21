@@ -1,0 +1,167 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EOL Autenticação Sondagem &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/translations.js?v=71a39b36"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="genindex.html" />
+    <link rel="search" title="Buscar" href="search.html" />
+    <link rel="next" title="Referência de código" href="api.html" />
+    <link rel="prev" title="EOL Autenticação SGP" href="eol_autenticacao_sgp.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">EOL Autenticação Sondagem</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sondagem-dados-acesso-usuario-login-perfil-perfil">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sondagem/dados-acesso/usuario/{login}/perfil/{perfil}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#confirmacao-da-conta">Confirmação da conta</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">EOL Autenticação Sondagem</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/eol_autenticacao_sondagem.md.txt" rel="nofollow"> Ver código-fonte da página</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="eol-autenticacao-sondagem">
+<h1>EOL Autenticação Sondagem<a class="headerlink" href="#eol-autenticacao-sondagem" title="Link para este cabeçalho"></a></h1>
+<section id="endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sondagem-dados-acesso-usuario-login-perfil-perfil">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sondagem/dados-acesso/usuario/{login}/perfil/{perfil}</span></code><a class="headerlink" href="#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sondagem-dados-acesso-usuario-login-perfil-perfil" title="Link para este cabeçalho"></a></h2>
+<p>Consulta os dados de acesso ao Sondagem para o usuário e o perfil informados.
+A rota termina no valor de <code class="docutils literal notranslate"><span class="pre">perfil</span></code>, sem barra final. A requisição exige a API
+Key do Gateway no cabeçalho definido por <code class="docutils literal notranslate"><span class="pre">API_KEY_HEADER</span></code> (<code class="docutils literal notranslate"><span class="pre">X-API-Key</span></code> por padrão).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parâmetro obrigatório no caminho</p></th>
+<th class="head"><p>Tipo</p></th>
+<th class="head"><p>Descrição</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">login</span></code></p></td>
+<td><p>Texto</p></td>
+<td><p>Nome de usuário cadastrado no Keycloak.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">perfil</span></code></p></td>
+<td><p>UUID</p></td>
+<td><p>Identificador do perfil consultado.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">GET</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao-sondagem/dados-acesso/usuario/usuario-exemplo/perfil/aaaaaaaa-0000-0000-0000-000000000001</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+</pre></div>
+</div>
+<p>Em caso de sucesso (<code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">OK</span></code>), a resposta JSON contém <code class="docutils literal notranslate"><span class="pre">token</span></code>,
+<code class="docutils literal notranslate"><span class="pre">dataExpiracaoToken</span></code> em UTC e <code class="docutils literal notranslate"><span class="pre">permissoes</span></code>, uma lista de códigos inteiros.</p>
+<p>O gateway consulta a conta e as concessões do perfil e envia um único
+<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-token/api/v1/token/sondagem/</span></code> com <code class="docutils literal notranslate"><span class="pre">id_conta</span></code>, <code class="docutils literal notranslate"><span class="pre">login</span></code>,
+<code class="docutils literal notranslate"><span class="pre">nome</span></code>, <code class="docutils literal notranslate"><span class="pre">rf</span></code>, <code class="docutils literal notranslate"><span class="pre">perfil</span></code> e <code class="docutils literal notranslate"><span class="pre">acessos</span></code>. O ms-token confirma a conta no
+gateway, traduz os acessos e assina o JWT com validade de três horas.</p>
+</section>
+<section id="confirmacao-da-conta">
+<h2>Confirmação da conta<a class="headerlink" href="#confirmacao-da-conta" title="Link para este cabeçalho"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/conta/validar/</span></code> recebe
+<code class="docutils literal notranslate"><span class="pre">id_conta</span></code> e <code class="docutils literal notranslate"><span class="pre">login</span></code> e usa a API key padrão do gateway. Responde com
+<code class="docutils literal notranslate"><span class="pre">{&quot;valida&quot;:</span> <span class="pre">true}</span></code> quando o login corresponde à mesma conta ativa no
+provedor de identidade. Conta ausente, inativa ou com outro ID resulta em
+<code class="docutils literal notranslate"><span class="pre">{&quot;valida&quot;:</span> <span class="pre">false}</span></code>. Falha do provedor retorna HTTP 503.</p>
+<p>Na implantação, disponibilize a confirmação de conta antes de ativar a
+emissão no ms-token e migrar a chamada do gateway. A consulta é síncrona.
+Em ambientes de alta concorrência, direcione a URL de retorno para
+instâncias do gateway com capacidade reservada para a confirmação.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Rodapé">
+        <a href="eol_autenticacao_sgp.html" class="btn btn-neutral float-left" title="EOL Autenticação SGP" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Anterior</a>
+        <a href="api.html" class="btn btn-neutral float-right" title="Referência de código" accesskey="n" rel="next">Próximo <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -14,7 +14,7 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=2346ddef"></script>
+      <script src="_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/translations.js?v=71a39b36"></script>
@@ -46,7 +46,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a></li>
 </ul>
 
@@ -93,6 +97,13 @@
 <li class="toctree-l2"><a class="reference internal" href="autenticacao.html#autenticacao-entre-clients-real-keycloak">Autenticação entre clients (real — Keycloak)</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="autenticacao_keycloak.html#responsabilidade-dos-clients">Responsabilidade dos clients</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticacao_keycloak.html#autenticacao-administrativa-m2m">Autenticação administrativa (M2M)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticacao_keycloak.html#autenticacao-de-usuarios-oidc">Autenticação de usuários (OIDC)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="autenticacao_keycloak.html#configuracao">Configuração</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="gestao_usuario.html#endpoints">Endpoints</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gestao_usuario.html#criar-usuario">Criar usuário</a></li>
@@ -103,10 +114,43 @@
 <li class="toctree-l2"><a class="reference internal" href="gestao_usuario.html#configuracao">Configuração</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao.html">EOL Autenticação</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#objetivo">Objetivo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-autenticarsemsenha-login">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/{login}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-autenticar">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/Autenticar/</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-usuario">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#fluxo">Fluxo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#regras-de-recuperacao">Regras de recuperação</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#respostas">Respostas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-token-validar">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/token/validar</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-alterarsenha">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AlterarSenha</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#integracao-de-identidade">Integração de identidade</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao.html#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-externa">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/externa/</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#objetivo">Objetivo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sgp-login-dados">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sgp/{login}/dados/</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#fluxo">Fluxo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#regras-de-composicao">Regras de composição</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#respostas">Respostas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sgp-login-validaremailexistente-email">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sgp/{login}/ValidarEmailExistente/{email}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sgp-carregarpermissoesporperfil-perfil">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sgp/CarregarPermissoesPorPerfil/{perfil}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sgp.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sgp-carregardadosacesso-usuarios-login-perfis-perfil">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sgp/CarregarDadosAcesso/usuarios/{login}/perfis/{perfil}</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sondagem.html#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-sondagem-dados-acesso-usuario-login-perfil-perfil">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao-sondagem/dados-acesso/usuario/{login}/perfil/{perfil}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="eol_autenticacao_sondagem.html#confirmacao-da-conta">Confirmação da conta</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.core.api.views">Core</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.autenticacao.api_key">Autenticação</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.eol_autenticacao.api.views">EOL Autenticação</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.provedores.contratos">Provedores de identidade</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.gestao_usuario.cliente_etl">Gestão de Usuário</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api.html#module-apps.eol_autenticacao_sgp.api.views">EOL Autenticação SGP</a></li>
 </ul>
 </li>
 </ul>

@@ -1,0 +1,583 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.eol_autenticacao_sgp.services &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.eol_autenticacao_sgp.services</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.eol_autenticacao_sgp.services</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Serviços dos endpoints legados de autenticação do SGP."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao</span><span class="w"> </span><span class="kn">import</span> <span class="n">keycloak_admin</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.api_clients</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_api_client</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.contratos</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AcessoAutorizacao</span><span class="p">,</span>
+    <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+    <span class="n">UsuarioIdentidade</span><span class="p">,</span>
+    <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProvedorIndisponivelError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.fabrica</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">obter_provedor_autorizacao</span><span class="p">,</span>
+    <span class="n">obter_provedor_identidade</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">_EMAIL_REGEX</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"\A(?:"</span>
+    <span class="sa">r</span><span class="s2">"[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+"</span>
+    <span class="sa">r</span><span class="s2">"(?:\.[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+)*"</span>
+    <span class="sa">r</span><span class="s2">"@"</span>
+    <span class="sa">r</span><span class="s2">"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"</span>
+    <span class="sa">r</span><span class="s2">"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"</span>
+    <span class="sa">r</span><span class="s2">")\Z"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">_ERRO_PERMISSOES</span> <span class="o">=</span> <span class="s2">"Não foi possível consultar as permissões do perfil."</span>
+
+
+<div class="viewcode-block" id="ConsultaPermissoesPerfilError">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ConsultaPermissoesPerfilError">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ConsultaPermissoesPerfilError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Representa uma falha de comunicação na consulta de permissões."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">status</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">502</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Inicializa a falha sem expor detalhes internos do destino."""</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">_ERRO_PERMISSOES</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">status</span></div>
+
+
+
+<div class="viewcode-block" id="ServicoPermissoesPerfil">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoPermissoesPerfil">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ServicoPermissoesPerfil</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Consulta concessões e solicita sua tradução para o contrato legado."""</span>
+
+<div class="viewcode-block" id="ServicoPermissoesPerfil.carregar">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoPermissoesPerfil.carregar">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">carregar</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">perfil</span><span class="p">:</span> <span class="n">UUID</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Consulta o perfil original do legado sem acessar uma conta.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            perfil: GUID do grupo no CoreSSO.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Lista de códigos ou lista vazia quando não houver permissões.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ConsultaPermissoesPerfilError: Se o serviço falhar ou responder</span>
+<span class="sd">                fora do contrato; status 504 em caso de timeout.</span>
+<span class="sd">        """</span>
+        <span class="n">prefixo</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">"/api/v1"</span>
+            <span class="k">if</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">TOKEN_MS_URL</span><span class="p">)</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+            <span class="k">else</span> <span class="s2">"/identidade-token/api/v1"</span>
+        <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">acessos</span> <span class="o">=</span> <span class="n">obter_provedor_autorizacao</span><span class="p">()</span><span class="o">.</span><span class="n">consultar</span><span class="p">(</span><span class="n">perfil</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">acessos</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[]</span>
+            <span class="n">resposta</span> <span class="o">=</span> <span class="n">get_api_client</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span><span class="o">.</span><span class="n">post</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefixo</span><span class="si">}</span><span class="s2">/autorizacao-sgp/permissoes/traduzir/"</span><span class="p">,</span>
+                <span class="n">payload</span><span class="o">=</span><span class="p">{</span><span class="s2">"acessos"</span><span class="p">:</span> <span class="n">acessos</span><span class="p">},</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">httpx</span><span class="o">.</span><span class="n">TimeoutException</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span><span class="p">(</span><span class="mi">504</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">except</span> <span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">except</span> <span class="n">ProvedorIndisponivelError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">if</span> <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">!=</span> <span class="mi">200</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">permissoes</span> <span class="o">=</span> <span class="n">resposta</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">permissoes</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+            <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">codigo</span> <span class="ow">in</span> <span class="n">permissoes</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">ConsultaPermissoesPerfilError</span>
+        <span class="k">return</span> <span class="n">permissoes</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ConsultaAbrangenciaError">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ConsultaAbrangenciaError">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ConsultaAbrangenciaError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Indica uma falha na consulta à API de Abrangência."""</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_login_eh_int32</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Verifica se o login pode ser convertido para Int32.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login informado na consulta.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True quando o login representa um inteiro de 32 bits.</span>
+<span class="sd">    """</span>
+    <span class="n">valor</span> <span class="o">=</span> <span class="n">login</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+
+    <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[+-]?\d+"</span><span class="p">,</span> <span class="n">valor</span><span class="p">,</span> <span class="n">flags</span><span class="o">=</span><span class="n">re</span><span class="o">.</span><span class="n">ASCII</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">numero</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">valor</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">return</span> <span class="o">-</span><span class="p">(</span><span class="mi">2</span><span class="o">**</span><span class="mi">31</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">numero</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">31</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_email_valido</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Valida o formato do e-mail conforme a regra do Legado.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        email: Endereço de e-mail a validar.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True quando o e-mail possui formato válido.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">email</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">email</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">return</span> <span class="n">_EMAIL_REGEX</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_buscar_dre_vigente</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Consulta a DRE vigente de um usuário no MS-Abrangência.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login do usuário.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Código da DRE vigente ou None quando não encontrada.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ConsultaAbrangenciaError: Se a integração retornar erro</span>
+<span class="sd">            ou dados fora do contrato esperado.</span>
+<span class="sd">    """</span>
+    <span class="n">url_abrangencia</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"/api/abrangencia/usuarios/</span><span class="si">{</span><span class="n">login</span><span class="si">}</span><span class="s2">/dre-vigente"</span>
+
+    <span class="n">resposta</span> <span class="o">=</span> <span class="n">get_api_client</span><span class="p">(</span><span class="s2">"abrangencia"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url_abrangencia</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">==</span> <span class="mi">204</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">if</span> <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">!=</span> <span class="mi">200</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConsultaAbrangenciaError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"MS-Abrangência retornou HTTP </span><span class="si">{</span><span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">dados</span> <span class="o">=</span> <span class="n">resposta</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConsultaAbrangenciaError</span><span class="p">(</span>
+            <span class="s2">"MS-Abrangência retornou JSON inválido."</span>
+        <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dados</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">ConsultaAbrangenciaError</span><span class="p">(</span>
+            <span class="s2">"MS-Abrangência retornou dados inválidos."</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">dados</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"login"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">login</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">ConsultaAbrangenciaError</span><span class="p">(</span>
+            <span class="s2">"MS-Abrangência retornou um login divergente."</span>
+        <span class="p">)</span>
+
+    <span class="n">codigo</span> <span class="o">=</span> <span class="n">dados</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dreCodigo"</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+        <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span><span class="p">)</span>
+        <span class="ow">or</span> <span class="ow">not</span> <span class="nb">str</span><span class="p">(</span><span class="n">codigo</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="p">):</span>
+        <span class="k">raise</span> <span class="n">ConsultaAbrangenciaError</span><span class="p">(</span>
+            <span class="s2">"MS-Abrangência retornou um código de DRE inválido."</span>
+        <span class="p">)</span>
+
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">codigo</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="ServicoDadosUsuario">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoDadosUsuario">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ServicoDadosUsuario</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Consulta os dados cadastrais e a DRE vigente de um usuário."""</span>
+
+<div class="viewcode-block" id="ServicoDadosUsuario.carregar">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoDadosUsuario.carregar">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">carregar</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Obtém os dados do Keycloak ou consulta a DRE vigente.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login do usuário.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Dados cadastrais do usuário ativo, dados da DRE vigente</span>
+<span class="sd">            ou None quando nenhuma informação é encontrada.</span>
+<span class="sd">        """</span>
+        <span class="n">usuario</span> <span class="o">=</span> <span class="n">keycloak_admin</span><span class="o">.</span><span class="n">obter_dados_usuario</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">usuario</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">usuario</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ativo"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">email</span> <span class="o">=</span> <span class="n">usuario</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)</span>
+            <span class="n">email_valido</span> <span class="o">=</span> <span class="n">_email_valido</span><span class="p">(</span><span class="n">email</span><span class="p">)</span>
+
+            <span class="k">return</span> <span class="p">{</span>
+                <span class="s2">"cpf"</span><span class="p">:</span> <span class="n">usuario</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cpf"</span><span class="p">),</span>
+                <span class="s2">"nome"</span><span class="p">:</span> <span class="n">usuario</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"nome"</span><span class="p">),</span>
+                <span class="s2">"codigoRf"</span><span class="p">:</span> <span class="p">(</span><span class="n">login</span> <span class="k">if</span> <span class="n">_login_eh_int32</span><span class="p">(</span><span class="n">login</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span><span class="p">),</span>
+                <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span> <span class="k">if</span> <span class="n">email_valido</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="s2">"dreCodigo"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="s2">"emailValido"</span><span class="p">:</span> <span class="n">email_valido</span><span class="p">,</span>
+            <span class="p">}</span>
+
+        <span class="n">dre_codigo</span> <span class="o">=</span> <span class="n">_buscar_dre_vigente</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">dre_codigo</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"cpf"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"nome"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"codigoRf"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"email"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"dreCodigo"</span><span class="p">:</span> <span class="n">dre_codigo</span><span class="p">,</span>
+            <span class="s2">"emailValido"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="p">}</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="DadosAcessoSGPError">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGPError">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">DadosAcessoSGPError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Indica uma falha na obtenção dos dados de acesso do SGP."""</span></div>
+
+
+
+<div class="viewcode-block" id="DadosAcessoSGP">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.DadosAcessoSGP">[documentos]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">DadosAcessoSGP</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Representa os dados de acesso emitidos pelo MS-Token."""</span>
+
+    <span class="n">token</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">data_expiracao_token</span><span class="p">:</span> <span class="n">datetime</span>
+    <span class="n">permissoes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="ServicoDadosAcessoSGP">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoDadosAcessoSGP">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ServicoDadosAcessoSGP</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Consulta a identidade e solicita a emissão do JWT legado do SGP."""</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_buscar_conta</span><span class="p">(</span>
+        <span class="n">provedor</span><span class="p">:</span> <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta uma conta habilitada pelo login informado.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            provedor: Provedor responsável pela consulta de identidade.</span>
+<span class="sd">            login: Login cadastrado da conta.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Conta encontrada e habilitada.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DadosAcessoSGPError: Se a conta estiver ausente ou inativa.</span>
+<span class="sd">            ProvedorIndisponivelError: Se a consulta ao provedor falhar.</span>
+<span class="sd">        """</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">buscar_usuario_compatibilidade</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">conta</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">conta</span><span class="o">.</span><span class="n">ativo</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"usuario_nao_encontrado"</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">conta</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_resolver_dados_administrador</span><span class="p">(</span>
+        <span class="bp">cls</span><span class="p">,</span>
+        <span class="n">provedor</span><span class="p">:</span> <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+        <span class="n">login_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">nome_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Resolve a identificação administrativa conforme o legado.</span>
+
+<span class="sd">        Consulta o administrador somente quando seu login for</span>
+<span class="sd">        informado e seu nome estiver ausente.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            provedor: Provedor responsável pela consulta de identidade.</span>
+<span class="sd">            login_adm: Login opcional do administrador de suporte.</span>
+<span class="sd">            nome_adm: Nome opcional do administrador de suporte.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Login e nome administrativos ou valores nulos quando</span>
+<span class="sd">            não houver identificação administrativa.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DadosAcessoSGPError: Se o administrador precisar ser</span>
+<span class="sd">                consultado e estiver ausente ou inativo.</span>
+<span class="sd">            ProvedorIndisponivelError: Se a consulta ao provedor falhar.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">login_adm</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">nome_adm</span><span class="p">:</span>
+            <span class="n">administrador</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_buscar_conta</span><span class="p">(</span><span class="n">provedor</span><span class="p">,</span> <span class="n">login_adm</span><span class="p">)</span>
+            <span class="n">nome_adm</span> <span class="o">=</span> <span class="n">administrador</span><span class="o">.</span><span class="n">nome</span>
+
+        <span class="k">return</span> <span class="n">login_adm</span><span class="p">,</span> <span class="n">nome_adm</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_emitir_token</span><span class="p">(</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidade</span><span class="p">,</span>
+        <span class="n">perfil</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
+        <span class="n">acessos</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">AcessoAutorizacao</span><span class="p">],</span>
+        <span class="n">login_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">nome_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAcessoSGP</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Solicita os dados de acesso ao MS-Token.</span>
+
+<span class="sd">        Utiliza o login cadastrado da conta na claim rf, conforme</span>
+<span class="sd">        a origem de CodigoRf na consulta do CoreSSO legado.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login recebido na requisição.</span>
+<span class="sd">            conta: Conta consultada no provedor de identidade.</span>
+<span class="sd">            perfil: UUID do perfil solicitado.</span>
+<span class="sd">            acessos: Recursos e ações concedidas ao perfil.</span>
+<span class="sd">            login_adm: Login administrativo resolvido.</span>
+<span class="sd">            nome_adm: Nome administrativo resolvido.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            JWT assinado, expiração e códigos de permissão.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DadosAcessoSGPError: Se a comunicação falhar, a emissão</span>
+<span class="sd">                for recusada ou a resposta estiver fora do contrato.</span>
+<span class="sd">        """</span>
+        <span class="n">prefixo</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">"/api/v1"</span>
+            <span class="k">if</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">TOKEN_MS_URL</span><span class="p">)</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+            <span class="k">else</span> <span class="s2">"/identidade-token/api/v1"</span>
+        <span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">resposta</span> <span class="o">=</span> <span class="n">get_api_client</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span><span class="o">.</span><span class="n">post</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefixo</span><span class="si">}</span><span class="s2">/token/sgp/"</span><span class="p">,</span>
+                <span class="n">payload</span><span class="o">=</span><span class="p">{</span>
+                    <span class="s2">"id_conta"</span><span class="p">:</span> <span class="n">conta</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                    <span class="s2">"login"</span><span class="p">:</span> <span class="n">login</span><span class="p">,</span>
+                    <span class="s2">"nome"</span><span class="p">:</span> <span class="n">conta</span><span class="o">.</span><span class="n">nome</span><span class="p">,</span>
+                    <span class="s2">"rf"</span><span class="p">:</span> <span class="n">conta</span><span class="o">.</span><span class="n">login</span><span class="p">,</span>
+                    <span class="s2">"perfil"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">perfil</span><span class="p">),</span>
+                    <span class="s2">"acessos"</span><span class="p">:</span> <span class="n">acessos</span><span class="p">,</span>
+                    <span class="s2">"login_adm"</span><span class="p">:</span> <span class="n">login_adm</span><span class="p">,</span>
+                    <span class="s2">"nome_adm"</span><span class="p">:</span> <span class="n">nome_adm</span><span class="p">,</span>
+                <span class="p">},</span>
+                <span class="n">tentativa_unica</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">httpx</span><span class="o">.</span><span class="n">TimeoutException</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"timeout"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">,</span> <span class="n">httpx</span><span class="o">.</span><span class="n">InvalidURL</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+
+        <span class="k">if</span> <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">!=</span> <span class="mi">200</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"emissao_recusada"</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">dados</span> <span class="o">=</span> <span class="n">resposta</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dados</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"resposta_invalida"</span><span class="p">)</span>
+
+            <span class="n">token</span> <span class="o">=</span> <span class="n">dados</span><span class="p">[</span><span class="s2">"token"</span><span class="p">]</span>
+            <span class="n">permissoes</span> <span class="o">=</span> <span class="n">dados</span><span class="p">[</span><span class="s2">"permissoes"</span><span class="p">]</span>
+            <span class="n">expiracao</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="n">dados</span><span class="p">[</span><span class="s2">"dataExpiracaoToken"</span><span class="p">])</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"resposta_invalida"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="n">token</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="ow">or</span> <span class="n">expiracao</span><span class="o">.</span><span class="n">utcoffset</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">permissoes</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+                <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">codigo</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">codigo</span> <span class="ow">in</span> <span class="n">permissoes</span>
+            <span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"resposta_invalida"</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">DadosAcessoSGP</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">expiracao</span><span class="p">,</span> <span class="n">permissoes</span><span class="p">)</span>
+
+<div class="viewcode-block" id="ServicoDadosAcessoSGP.carregar">
+<a class="viewcode-back" href="../../../api.html#apps.eol_autenticacao_sgp.services.ServicoDadosAcessoSGP.carregar">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">carregar</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">perfil</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
+        <span class="n">login_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">nome_adm</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAcessoSGP</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Carrega os dados de acesso conforme o fluxo legado do SGP.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            login: Login do usuário principal.</span>
+<span class="sd">            perfil: GUID do perfil solicitado.</span>
+<span class="sd">            login_adm: Login opcional do administrador de suporte.</span>
+<span class="sd">            nome_adm: Nome opcional do administrador de suporte.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Dados de acesso emitidos pelo MS-Token.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            DadosAcessoSGPError: Se uma conta não for elegível,</span>
+<span class="sd">                uma integração falhar ou a emissão for recusada.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">provedor</span> <span class="o">=</span> <span class="n">obter_provedor_identidade</span><span class="p">()</span>
+            <span class="n">conta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_buscar_conta</span><span class="p">(</span><span class="n">provedor</span><span class="p">,</span> <span class="n">login</span><span class="p">)</span>
+
+            <span class="n">login_adm</span><span class="p">,</span> <span class="n">nome_adm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolver_dados_administrador</span><span class="p">(</span>
+                <span class="n">provedor</span><span class="p">,</span>
+                <span class="n">login_adm</span><span class="p">,</span>
+                <span class="n">nome_adm</span><span class="p">,</span>
+            <span class="p">)</span>
+
+            <span class="n">acessos</span> <span class="o">=</span> <span class="n">obter_provedor_autorizacao</span><span class="p">()</span><span class="o">.</span><span class="n">consultar</span><span class="p">(</span><span class="n">perfil</span><span class="p">)</span>
+
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_emitir_token</span><span class="p">(</span>
+                <span class="n">login</span><span class="o">=</span><span class="n">login</span><span class="p">,</span>
+                <span class="n">conta</span><span class="o">=</span><span class="n">conta</span><span class="p">,</span>
+                <span class="n">perfil</span><span class="o">=</span><span class="n">perfil</span><span class="p">,</span>
+                <span class="n">acessos</span><span class="o">=</span><span class="n">acessos</span><span class="p">,</span>
+                <span class="n">login_adm</span><span class="o">=</span><span class="n">login_adm</span><span class="p">,</span>
+                <span class="n">nome_adm</span><span class="o">=</span><span class="n">nome_adm</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">ProvedorIndisponivelError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DadosAcessoSGPError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

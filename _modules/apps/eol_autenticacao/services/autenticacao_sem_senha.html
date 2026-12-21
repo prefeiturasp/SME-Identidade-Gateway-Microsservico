@@ -1,0 +1,167 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.eol_autenticacao.services.autenticacao_sem_senha &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.eol_autenticacao.services.autenticacao_sem_senha</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.eol_autenticacao.services.autenticacao_sem_senha</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Regras de autenticação sem senha para contas existentes."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services</span><span class="w"> </span><span class="kn">import</span> <span class="n">clientes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.autenticacao</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AutenticacaoError</span><span class="p">,</span>
+    <span class="n">DadosAutenticacao</span><span class="p">,</span>
+    <span class="n">consultar_dados_conta</span><span class="p">,</span>
+    <span class="n">eh_candidato_externo</span><span class="p">,</span>
+    <span class="n">tratar_conta_inativa</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">,</span>
+    <span class="n">ProvedorIndisponivelError</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.fabrica</span><span class="w"> </span><span class="kn">import</span> <span class="n">obter_provedor_identidade</span>
+
+
+<div class="viewcode-block" id="autenticar">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao_sem_senha.autenticar">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">autenticar</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Consulta a conta, sincroniza o nome e verifica o vínculo externo.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login validado e normalizado pela entrada da API.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Dados da conta apta a seguir no fluxo de autenticação.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        AutenticacaoError: Se a conta for inelegível ou a integração falhar.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">candidato_externo</span> <span class="o">=</span> <span class="n">eh_candidato_externo</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="n">provedor</span> <span class="o">=</span> <span class="n">obter_provedor_identidade</span><span class="p">()</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">buscar_usuario_compatibilidade</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">conta</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span>
+                <span class="s2">"usuario_nao_encontrado"</span>
+                <span class="k">if</span> <span class="n">candidato_externo</span>
+                <span class="k">else</span> <span class="s2">"credenciais_invalidas"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">conta</span><span class="o">.</span><span class="n">ativo</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">tratar_conta_inativa</span><span class="p">(</span><span class="n">candidato_externo</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">consultar_dados_conta</span><span class="p">(</span>
+            <span class="n">provedor</span><span class="p">,</span>
+            <span class="n">conta</span><span class="p">,</span>
+            <span class="n">login</span><span class="p">,</span>
+            <span class="n">candidato_externo</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">clientes</span><span class="o">.</span><span class="n">TempoLimiteConsultaError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"timeout"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+    <span class="k">except</span> <span class="p">(</span>
+        <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">,</span>
+        <span class="n">ProvedorIndisponivelError</span><span class="p">,</span>
+        <span class="n">clientes</span><span class="o">.</span><span class="n">ConsultaServicoError</span><span class="p">,</span>
+    <span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

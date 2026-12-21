@@ -13,7 +13,7 @@
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=2346ddef"></script>
+      <script src="../../../_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../_static/translations.js?v=71a39b36"></script>
@@ -44,7 +44,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../api.html">Referência de código</a></li>
 </ul>
 
@@ -87,6 +91,8 @@
 <span class="n">DomainName</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span>
     <span class="s2">"token"</span><span class="p">,</span>
     <span class="s2">"auditoria"</span><span class="p">,</span>
+    <span class="s2">"abrangencia"</span><span class="p">,</span>
+    <span class="s2">"professores"</span><span class="p">,</span>
 <span class="p">]</span>
 
 <span class="n">_CLIENTS</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">DomainName</span><span class="p">,</span> <span class="n">ServiceClient</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -128,6 +134,18 @@
             <span class="n">dominio</span><span class="o">=</span><span class="s2">"auditoria"</span><span class="p">,</span>
             <span class="n">api_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">API_KEY_AUDIT_MS</span><span class="p">,</span>
             <span class="n">api_key_header</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">API_KEY_AUDIT_MS_HEADER</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="s2">"abrangencia"</span><span class="p">:</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">ServiceClient</span><span class="p">(</span>
+            <span class="n">base_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">ABRANGENCIA_MS_URL</span><span class="p">,</span>
+            <span class="n">dominio</span><span class="o">=</span><span class="s2">"abrangencia"</span><span class="p">,</span>
+            <span class="n">api_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">API_KEY_ABRANGENCIA_MS</span><span class="p">,</span>
+            <span class="n">api_key_header</span><span class="o">=</span><span class="s2">"X-API-Key"</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="s2">"professores"</span><span class="p">:</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">ServiceClient</span><span class="p">(</span>
+            <span class="n">base_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">PROFESSORES_MS_URL</span><span class="p">,</span>
+            <span class="n">dominio</span><span class="o">=</span><span class="s2">"professores"</span><span class="p">,</span>
+            <span class="n">api_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">API_KEY_PROFESSORES_MS</span><span class="p">,</span>
+            <span class="n">api_key_header</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">API_KEY_PROFESSORES_MS_HEADER</span><span class="p">,</span>
         <span class="p">),</span>
     <span class="p">}</span>
 </pre></div>

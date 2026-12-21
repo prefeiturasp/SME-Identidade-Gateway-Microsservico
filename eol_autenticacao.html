@@ -1,0 +1,633 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EOL Autenticação &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="_static/doctools.js?v=9bcbadda"></script>
+      <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="_static/translations.js?v=71a39b36"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="genindex.html" />
+    <link rel="search" title="Buscar" href="search.html" />
+    <link rel="next" title="EOL Autenticação SGP" href="eol_autenticacao_sgp.html" />
+    <link rel="prev" title="Gestão de Usuário" href="gestao_usuario.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">EOL Autenticação</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#objetivo">Objetivo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-autenticarsemsenha-login">Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/{login}</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-autenticar">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/Autenticar/</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#autenticacao-de-conta-existente">Autenticação de conta existente</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#primeiro-acesso">Primeiro acesso</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#resposta-da-autenticacao-com-senha">Resposta da autenticação com senha</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-usuario">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fluxo">Fluxo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#regras-de-recuperacao">Regras de recuperação</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#respostas">Respostas</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#exemplo-de-solicitacao-concluida">Exemplo de solicitação concluída:</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-token-validar">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/token/validar</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-alterarsenha">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AlterarSenha</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#regras-da-senha">Regras da senha</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#respostas-da-alteracao">Respostas da alteração</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#integracao-de-identidade">Integração de identidade</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-externa">Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/externa/</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#dados-de-entrada">Dados de entrada</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fluxo-de-autenticacao-externa">Fluxo de autenticação externa</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#composicao-dos-dados-de-retorno">Composição dos dados de retorno</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#selecao-dos-perfis-coresso">Seleção dos perfis CoreSSO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id1">Respostas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#exemplo-de-autenticacao-concluida">Exemplo de autenticação concluída</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">EOL Autenticação</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/eol_autenticacao.md.txt" rel="nofollow"> Ver código-fonte da página</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="eol-autenticacao">
+<h1>EOL Autenticação<a class="headerlink" href="#eol-autenticacao" title="Link para este cabeçalho"></a></h1>
+<section id="objetivo">
+<h2>Objetivo<a class="headerlink" href="#objetivo" title="Link para este cabeçalho"></a></h2>
+<p>Disponibilizar a recuperação de senha com o contrato da API EOL legada, utilizando o <strong>MS-Token</strong> para gerenciar as solicitações e enviar o e-mail, e o <strong>Keycloak</strong> para manter a credencial e o histórico de senhas.</p>
+</section>
+<section id="endpoint-get-identidade-gateway-api-v1-eol-autenticacao-autenticarsemsenha-login">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/{login}</span></code><a class="headerlink" href="#endpoint-get-identidade-gateway-api-v1-eol-autenticacao-autenticarsemsenha-login" title="Link para este cabeçalho"></a></h2>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">GET</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/AutenticarSemSenha/1234567</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+</pre></div>
+</div>
+<p>O login é um parâmetro de rota de até 20 caracteres. O Gateway remove os espaços das extremidades e consulta o username exato no Keycloak, sem diferenciar maiúsculas de minúsculas.</p>
+<ol class="arabic simple">
+<li><p>O Gateway consulta uma conta habilitada e obtém o UUID público do atributo <code class="docutils literal notranslate"><span class="pre">id_coresso</span></code>, propagado pelo ETL. Este atributo é utilizado no retorno como usuarioID.</p></li>
+<li><p>O Gateway consulta o cadastro no MS Professores em <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/professores/servidores/buscar-usuario-eol/</span></code>. A consulta usa <code class="docutils literal notranslate"><span class="pre">codigo_rf</span></code> com o RF do Keycloak ou o login na ausência do RF. Para candidatos externos, a consulta usa <code class="docutils literal notranslate"><span class="pre">cpf</span></code> com os 11 dígitos do login. Se o nome do EOL estiver preenchido, o Gateway normaliza os espaços e sincroniza o nome no Keycloak quando houver diferença. Se a consulta vier sem nome, o Gateway retorna o nome do Keycloak.</p></li>
+<li><p>Para um login numérico com mais de sete dígitos, o Gateway verifica se a conta tem perfil no sistema <code class="docutils literal notranslate"><span class="pre">1000</span></code> no MS Token. Uma projeção inexistente equivale à ausência de perfis.</p></li>
+<li><p>Sem perfil no sistema <code class="docutils literal notranslate"><span class="pre">1000</span></code>, o Gateway consulta os contratos externos ativos pelo CPF do login, filtrando pelas funções retornadas pela a consulta no endpoint <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/identidade-token/api/v1/autorizacao-sgp/grupos-funcoes-externas/</span></code>. A conta precisa de pelo menos um contrato ativo em uma dessas funções.</p></li>
+</ol>
+<p>O ID nativo do Keycloak identifica a conta na sincronização de nome e na consulta ao MS Token. Os dois endpoints usam o campo <code class="docutils literal notranslate"><span class="pre">status</span></code> para indicar o resultado da autenticação. Uma conta elégivel tem <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">0</span></code>, com senha padrão tem <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">1</span></code> e conta inativa tem <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">4</span></code></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"usuarioId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"nome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Maria Silva"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"codigoRf"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>HTTP</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">200</span></code></p></td>
+<td><p>Conta elegível retorna <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">0</span></code> e o UUID do CoreSSO. Conta interna desabilitada retorna <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">4</span></code>, UUID zerado e <code class="docutils literal notranslate"><span class="pre">null</span></code> em <code class="docutils literal notranslate"><span class="pre">nome</span></code> e <code class="docutils literal notranslate"><span class="pre">codigoRf</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">400</span></code></p></td>
+<td><p>Login inválido retorna os erros do campo <code class="docutils literal notranslate"><span class="pre">login</span></code>. A ausência de funções externas vinculadas retorna a mensagem correspondente. Falhas técnicas, incluindo UUID de compatibilidade inválido e timeout, retornam a string JSON <code class="docutils literal notranslate"><span class="pre">&quot;Houve</span> <span class="pre">um</span> <span class="pre">comportamento</span> <span class="pre">inesperado</span> <span class="pre">do</span> <span class="pre">sistema.</span> <span class="pre">Por</span> <span class="pre">favor,</span> <span class="pre">contate</span> <span class="pre">a</span> <span class="pre">SME.&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">401</span></code></p></td>
+<td><p>API Key ausente ou inválida retorna um objeto com <code class="docutils literal notranslate"><span class="pre">detail</span></code>. Conta interna ausente retorna <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">ou</span> <span class="pre">senha</span> <span class="pre">incorretos.&quot;</span></code>. Conta externa ausente, desabilitada ou sem vínculo elegível retorna <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">não</span> <span class="pre">encontrado.&quot;</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="endpoint-post-identidade-gateway-api-v1-eol-autenticacao-autenticar">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/Autenticar/</span></code><a class="headerlink" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-autenticar" title="Link para este cabeçalho"></a></h2>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">POST</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/Autenticar/</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+<span class="na">Content-Type</span><span class="o">:</span> <span class="l">application/json</span>
+
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">"login"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"senha"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;senha-do-usuario&gt;"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>A rota exige a API Key padrão do Gateway, no cabeçalho definido por <code class="docutils literal notranslate"><span class="pre">API_KEY_HEADER</span></code>. Aceita <code class="docutils literal notranslate"><span class="pre">application/json</span></code> e <code class="docutils literal notranslate"><span class="pre">application/json-patch+json</span></code>. Os campos <code class="docutils literal notranslate"><span class="pre">login</span></code> e <code class="docutils literal notranslate"><span class="pre">senha</span></code> são obrigatórios e também podem ser enviados como <code class="docutils literal notranslate"><span class="pre">Login</span></code> e <code class="docutils literal notranslate"><span class="pre">Senha</span></code>. Se as duas grafias de um campo estiverem presentes, a versão em minúsculas tem precedência.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Campo</p></th>
+<th class="head"><p>Tipo</p></th>
+<th class="head"><p>Validação</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">login</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Até 20 caracteres após remover os espaços das extremidades. Deve estar preenchido.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">senha</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Até 100 caracteres. Deve estar preenchida e é validada com os espaços originais.</p></td>
+</tr>
+</tbody>
+</table>
+<section id="autenticacao-de-conta-existente">
+<h3>Autenticação de conta existente<a class="headerlink" href="#autenticacao-de-conta-existente" title="Link para este cabeçalho"></a></h3>
+<ol class="arabic simple">
+<li><p>O Gateway busca o username exato no Keycloak, ignorando diferenças de capitalização. Uma conta interna desabilitada retorna <code class="docutils literal notranslate"><span class="pre">status</span></code> igual a <code class="docutils literal notranslate"><span class="pre">4</span></code> antes da validação da senha. Uma conta externa ausente ou desabilitada retorna <code class="docutils literal notranslate"><span class="pre">401</span></code>.</p></li>
+<li><p>Para a conta habilitada, o Gateway valida a credencial pelo Direct Grant do Keycloak. Para contas que já têm <code class="docutils literal notranslate"><span class="pre">UPDATE_PASSWORD</span></code>, a validação aceita a resposta de configuração pendente se essa for a única ação obrigatória da conta.</p></li>
+<li><p>Após validar a credencial, o Gateway consulta o cadastro no mesmo endpoint do MS Professores usado na autenticação sem senha. Quando há nome no EOL, normaliza os espaços e sincroniza o nome no Keycloak se houver diferença. Na ausência de nome no EOL, usa o nome do Keycloak.</p></li>
+<li><p>Para o candidato externo, o Gateway consulta o perfil do SGP (sistema <code class="docutils literal notranslate"><span class="pre">1000</span></code>) no MS Token pelo ID nativo do Keycloak. Sem esse perfil, aplica o mesmo filtro de contratos externos ativos da autenticação sem senha. Sem vínculo elegível, retorna <code class="docutils literal notranslate"><span class="pre">401</span></code>.</p></li>
+</ol>
+</section>
+<section id="primeiro-acesso">
+<h3>Primeiro acesso<a class="headerlink" href="#primeiro-acesso" title="Link para este cabeçalho"></a></h3>
+<p>Para um login sem conta, o Gateway só tenta o primeiro acesso se o login tiver até sete dígitos de <code class="docutils literal notranslate"><span class="pre">0</span></code> a <code class="docutils literal notranslate"><span class="pre">9</span></code>. A consulta ao MS Professores precisa retornar o RF correspondente, o CPF e o nome. A senha informada precisa corresponder à senha padrão do login.</p>
+<p>Com o cadastro e a senha inicial validados, o Gateway cria uma conta habilitada no Keycloak com RF, CPF, nome, UUID de compatibilidade e senha definitiva, sem configurar a ação <code class="docutils literal notranslate"><span class="pre">UPDATE_PASSWORD</span></code>. A resposta do MS Professores não inclui e-mail. O Gateway relê a conta criada antes de responder. Se a criação retornar conflito, busca novamente a conta no Keycloak, valida a senha e reaproveita o cadastro já retornado pelo MS Professores.</p>
+</section>
+<section id="resposta-da-autenticacao-com-senha">
+<h3>Resposta da autenticação com senha<a class="headerlink" href="#resposta-da-autenticacao-com-senha" title="Link para este cabeçalho"></a></h3>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"usuarioId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ff5c4b7d-a42a-4ec5-a100-6aa5e60be3ca"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"nome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Maria Silva"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"codigoRf"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>O campo <code class="docutils literal notranslate"><span class="pre">usuarioId</span></code> contém o UUID do atributo <code class="docutils literal notranslate"><span class="pre">id_coresso</span></code>. O campo <code class="docutils literal notranslate"><span class="pre">codigoRf</span></code> usa o RF cadastrado ou o login quando o RF estiver ausente.</p>
+<p>O Gateway gera a senha padrão com o formato <code class="docutils literal notranslate"><span class="pre">EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO</span></code>, que deve conter uma única ocorrência de <code class="docutils literal notranslate"><span class="pre">{sufixo_login}</span></code>. O sufixo contém os últimos quatro caracteres do login, preenchidos com zeros à esquerda quando necessário. Se o formato estiver ausente ou for inválido, o Gateway retorna <code class="docutils literal notranslate"><span class="pre">400</span></code> ao tentar comparar a senha.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">status</span></code></p></th>
+<th class="head"><p>Situação</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
+<td><p>Autenticação concluída com senha diferente da senha padrão.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>Autenticação concluída com a senha padrão, inclusive no primeiro acesso.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">4</span></code></p></td>
+<td><p>Conta interna desabilitada. <code class="docutils literal notranslate"><span class="pre">usuarioId</span></code> contém <code class="docutils literal notranslate"><span class="pre">00000000-0000-0000-0000-000000000000</span></code>, e <code class="docutils literal notranslate"><span class="pre">nome</span></code> e <code class="docutils literal notranslate"><span class="pre">codigoRf</span></code> são <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>HTTP</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">200</span></code></p></td>
+<td><p>Retorna o objeto com <code class="docutils literal notranslate"><span class="pre">usuarioId</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">nome</span></code> e <code class="docutils literal notranslate"><span class="pre">codigoRf</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">400</span></code></p></td>
+<td><p>Erros de campos ou da estrutura do corpo em um objeto de validação. JSON malformado retorna um objeto com <code class="docutils literal notranslate"><span class="pre">detail</span></code>. Falhas de integração, timeouts e outras falhas técnicas retornam a string JSON <code class="docutils literal notranslate"><span class="pre">&quot;Houve</span> <span class="pre">um</span> <span class="pre">comportamento</span> <span class="pre">inesperado</span> <span class="pre">do</span> <span class="pre">sistema.</span> <span class="pre">Por</span> <span class="pre">favor,</span> <span class="pre">contate</span> <span class="pre">a</span> <span class="pre">SME.&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">401</span></code></p></td>
+<td><p>API Key ausente ou inválida em um objeto com <code class="docutils literal notranslate"><span class="pre">detail</span></code>. Senha recusada ou primeiro acesso sem cadastro confirmado retorna a string JSON <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">ou</span> <span class="pre">senha</span> <span class="pre">incorretos.&quot;</span></code>. Conta externa ausente, desabilitada ou sem vínculo elegível retorna <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">não</span> <span class="pre">encontrado.&quot;</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-usuario">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario</span></code><a class="headerlink" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-usuario" title="Link para este cabeçalho"></a></h2>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">POST</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/usuario?sistema=1</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+<span class="na">Content-Type</span><span class="o">:</span> <span class="l">application/json</span>
+
+<span class="s2">"1234567"</span>
+</pre></div>
+</div>
+<p>O parâmetro <code class="docutils literal notranslate"><span class="pre">sistema</span></code> identifica o sistema para o qual a senha será recuperada. A busca considera o login cadastrado no Keycloak, sem utilizar e-mail ou atributos adicionais como alternativas.</p>
+<p>A rota é protegida pela API Key padrão do Gateway (<code class="docutils literal notranslate"><span class="pre">API_KEY</span></code>, no cabeçalho definido por <code class="docutils literal notranslate"><span class="pre">API_KEY_HEADER</span></code>). A adaptação do caminho público legado e da chave <code class="docutils literal notranslate"><span class="pre">x-api-eol-key</span></code> fica a cargo do proxy.</p>
+</section>
+<section id="fluxo">
+<h2>Fluxo<a class="headerlink" href="#fluxo" title="Link para este cabeçalho"></a></h2>
+<ol class="arabic simple">
+<li><p>O Gateway valida a requisição e consulta o usuário no Keycloak pelo username exato, sem diferenciar maiúsculas de minúsculas.</p></li>
+<li><p>O Gateway envia o login, o código do sistema, o contexto e os dados normalizados da conta ao MS-Token.</p></li>
+<li><p>O MS-Token valida o sistema e o e-mail, gera um UUID e substitui a solicitação anterior da mesma conta.</p></li>
+<li><p>O MS-Token envia o modelo HTML do legado com nome, login e link para a página de recuperação do sistema.</p></li>
+<li><p>O Gateway retorna o endereço de e-mail de destino como string JSON.</p></li>
+</ol>
+<p>Falhas de comunicação ou de envio do e-mail são retornadas como erros, preservando a distinção entre falha técnica e usuário não encontrado.</p>
+</section>
+<section id="regras-de-recuperacao">
+<h2>Regras de recuperação<a class="headerlink" href="#regras-de-recuperacao" title="Link para este cabeçalho"></a></h2>
+<ul class="simple">
+<li><p>O código de recuperação tem validade de seis horas.</p></li>
+<li><p>Uma nova solicitação substitui a anterior da mesma conta, inclusive quando feita para outro sistema.</p></li>
+<li><p>O link utiliza a página de recuperação cadastrada para o sistema, seguida do UUID.</p></li>
+<li><p>A consulta de validade não consome o código.</p></li>
+<li><p>Após a troca bem-sucedida, o código não pode ser utilizado novamente.</p></li>
+</ul>
+</section>
+<section id="respostas">
+<h2>Respostas<a class="headerlink" href="#respostas" title="Link para este cabeçalho"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>HTTP</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">OK</span></code></p></td>
+<td><p>E-mail enviado; retorna o endereço de destino como string JSON.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code></p></td>
+<td><p>Login ausente, usuário não encontrado, sistema inválido ou não cadastrado, ou e-mail ausente ou inválido.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code></p></td>
+<td><p>API Key do Gateway ausente ou inválida.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">502</span> <span class="pre">Bad</span> <span class="pre">Gateway</span></code></p></td>
+<td><p>Falha no envio de e-mail ou na comunicação com os serviços necessários.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">504</span> <span class="pre">Gateway</span> <span class="pre">Timeout</span></code></p></td>
+<td><p>Tempo de espera excedido na chamada ao MS-Token.</p></td>
+</tr>
+</tbody>
+</table>
+<section id="exemplo-de-solicitacao-concluida">
+<h3>Exemplo de solicitação concluída:<a class="headerlink" href="#exemplo-de-solicitacao-concluida" title="Link para este cabeçalho"></a></h3>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="s2">"usuario@exemplo.com"</span>
+</pre></div>
+</div>
+<p>Exemplo de usuário não encontrado (<code class="docutils literal notranslate"><span class="pre">400</span></code>):</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="s2">"Usuário ou RF não encontrado"</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-token-validar">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/token/validar</span></code><a class="headerlink" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-recuperarsenha-token-validar" title="Link para este cabeçalho"></a></h2>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">POST</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/RecuperarSenha/token/validar</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+<span class="na">Content-Type</span><span class="o">:</span> <span class="l">application/json</span>
+
+<span class="s2">"eab64661-dc5d-4e09-92d5-1b629ab31530"</span>
+</pre></div>
+</div>
+<p>A rota usa a mesma API Key do Gateway e informa se o código recebido no link ainda pode ser utilizado. A consulta não consome o código e pode ser repetida antes da troca de senha.</p>
+<p>A resposta de sucesso é um booleano JSON, sem objeto envolvente.
+Essa consulta utiliza somente o MS-Token e não acessa o Keycloak.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Situação</p></th>
+<th class="head"><p>Resposta</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Código válido e dentro do prazo</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>UUID inexistente, expirado, substituído, reservado para alteração ou já utilizado</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Corpo que não seja uma string JSON contendo um UUID</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">400</span></code>, com mensagem de código inválido</p></td>
+</tr>
+<tr class="row-odd"><td><p>API Key ausente ou inválida</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">401</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Falha na consulta ao MS-Token</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">502</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Tempo de espera excedido na chamada ao MS-Token</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">504</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Uma falha de consulta não é convertida em <code class="docutils literal notranslate"><span class="pre">false</span></code>: esse valor representa uma consulta concluída em que o código não está disponível para uso.</p>
+</section>
+<section id="endpoint-post-identidade-gateway-api-v1-eol-autenticacao-alterarsenha">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AlterarSenha</span></code><a class="headerlink" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-alterarsenha" title="Link para este cabeçalho"></a></h2>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">POST</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/AlterarSenha</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+<span class="na">Content-Type</span><span class="o">:</span> <span class="l">application/x-www-form-urlencoded</span>
+
+<span class="nt">Token</span><span class="o">=</span><span class="s">eab64661-dc5d-4e09-92d5-1b629ab31530</span><span class="p">&amp;</span><span class="nt">Senha</span><span class="o">=</span><span class="s">NovaSenha123</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">Token</span></code> identifica a solicitação de recuperação e <code class="docutils literal notranslate"><span class="pre">Senha</span></code> informa a nova credencial. A rota exige a mesma API Key do Gateway e aceita formulário URL encoded ou multipart. Os nomes dos campos não diferenciam maiúsculas de minúsculas.</p>
+<p>A variante com barra final, <code class="docutils literal notranslate"><span class="pre">/identidade-gateway/api/v1/eol-autenticacao/AlterarSenha/</span></code>, também é aceita.</p>
+<p>O Gateway obtém no MS-Token a identidade vinculada ao código e consulta a conta atual no Keycloak. O MS-Token verifica o prazo, a conta habilitada e as regras de senha, e reserva o uso do código. Somente após essa autorização o Gateway altera a senha no Keycloak e confirma o resultado ao MS-Token. Após sucesso, o código é invalidado e o login é retornado como string JSON.</p>
+<section id="regras-da-senha">
+<h3>Regras da senha<a class="headerlink" href="#regras-da-senha" title="Link para este cabeçalho"></a></h3>
+<ul class="simple">
+<li><p>De 8 a 12 caracteres, sem espaços.</p></li>
+<li><p>Pelo menos uma letra maiúscula, uma minúscula e um número ou caractere especial aceito pelo legado (<code class="docutils literal notranslate"><span class="pre">!&#64;#$-%&amp;/\[]|*()_=+</span></code>).</p></li>
+<li><p>Senhas padrão de SGP e Plateia são rejeitadas.</p></li>
+<li><p>As últimas cinco senhas são rejeitadas pelo histórico do Keycloak.</p></li>
+</ul>
+<p>Uma rejeição pelas regras de senha permite nova tentativa com o mesmo código enquanto ele estiver válido. Se houver falha de comunicação durante a troca e o resultado for incerto, uma nova solicitação de recuperação pode ser necessária.</p>
+<p>A reserva impede duas alterações com o mesmo código. Se a confirmação do resultado for perdida, ele permanece bloqueado. A conclusão de uma operação anterior não invalida um link solicitado depois dela.</p>
+</section>
+<section id="respostas-da-alteracao">
+<h3>Respostas da alteração<a class="headerlink" href="#respostas-da-alteracao" title="Link para este cabeçalho"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>HTTP</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">OK</span></code></p></td>
+<td><p>Senha alterada e código invalidado; retorna o login como string JSON.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code></p></td>
+<td><p>Formulário inválido ou campos obrigatórios ausentes.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code></p></td>
+<td><p>API Key ausente ou inválida, código inválido ou expirado, conta indisponível, senha fora do padrão, senha padrão ou presente no histórico.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">415</span> <span class="pre">Unsupported</span> <span class="pre">Media</span> <span class="pre">Type</span></code></p></td>
+<td><p>Corpo enviado em formato diferente dos formulários aceitos.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">502</span> <span class="pre">Bad</span> <span class="pre">Gateway</span></code></p></td>
+<td><p>Falha na comunicação com os serviços ou histórico de senhas não configurado no Keycloak.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">504</span> <span class="pre">Gateway</span> <span class="pre">Timeout</span></code></p></td>
+<td><p>Tempo de espera excedido na chamada ao MS-Token.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Exemplo de alteração concluída:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="s2">"1234567"</span>
+</pre></div>
+</div>
+<p>As mensagens de negócio são retornadas como strings JSON. Erros de campos obrigatórios usam um objeto com os nomes dos campos e suas mensagens. Os erros de autenticação seguem o formato padrão do Gateway.</p>
+<p>Os endpoints de solicitação e validação também aceitam <code class="docutils literal notranslate"><span class="pre">application/json-patch+json</span></code>, utilizado pelo cliente .NET do SGP.</p>
+</section>
+</section>
+<section id="integracao-de-identidade">
+<h2>Integração de identidade<a class="headerlink" href="#integracao-de-identidade" title="Link para este cabeçalho"></a></h2>
+<p>As consultas ao usuário, a verificação do histórico e a alteração da credencial ficam no Gateway. O MS-Token mantém as solicitações, as regras de senha, as reservas e o envio do e-mail; recebe somente dados normalizados e resultados de operações autenticadas.</p>
+<p>O adaptador <code class="docutils literal notranslate"><span class="pre">apps.provedores.keycloak.ProvedorKeycloak</span></code> usa a conexão administrativa já configurada no Gateway. <code class="docutils literal notranslate"><span class="pre">PROVEDOR_IDENTIDADE</span></code> seleciona a implementação e tem essa classe como padrão. Para a recuperação, a busca considera somente o login exato.</p>
+<p>O realm precisa ter <code class="docutils literal notranslate"><span class="pre">passwordHistory(5)</span></code> ou superior. O histórico considerado é o existente no Keycloak; senhas anteriores que não foram migradas não participam dessa verificação. Ao preparar a troca, o adaptador remove apenas a ação <code class="docutils literal notranslate"><span class="pre">UPDATE_PASSWORD</span></code>, preservando as demais ações pendentes da conta.</p>
+</section>
+<section id="endpoint-post-identidade-gateway-api-v1-eol-autenticacao-externa">
+<h2>Endpoint <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/identidade-gateway/api/v1/eol-autenticacao/externa/</span></code><a class="headerlink" href="#endpoint-post-identidade-gateway-api-v1-eol-autenticacao-externa" title="Link para este cabeçalho"></a></h2>
+<p>Disponibiliza a autenticação externa com o contrato de retorno da API EOL legada. O <strong>Keycloak</strong> valida as credenciais e fornece os dados cadastrais e os perfis do sistema; o <strong>MS-Abrangência</strong> fornece os dados funcionais.</p>
+<div class="highlight-http notranslate"><div class="highlight"><pre><span></span><span class="nf">POST</span> <span class="nn">/identidade-gateway/api/v1/eol-autenticacao/externa/</span> <span class="kr">HTTP</span><span class="o">/</span><span class="m">1.1</span>
+<span class="na">X-API-Key</span><span class="o">:</span> <span class="l">&lt;chave-do-gateway&gt;</span>
+<span class="na">Content-Type</span><span class="o">:</span> <span class="l">application/json</span>
+
+<span class="p">{</span>
+<span class="w">  </span><span class="nt">"usuario"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"senha"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;senha-do-usuario&gt;"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"codigoSistema"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<section id="dados-de-entrada">
+<h3>Dados de entrada<a class="headerlink" href="#dados-de-entrada" title="Link para este cabeçalho"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Campo</p></th>
+<th class="head"><p>Tipo</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">usuario</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Login informado pelo consumidor.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">senha</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Credencial validada pelo Keycloak.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">codigoSistema</span></code></p></td>
+<td><p>Inteiro</p></td>
+<td><p>Identifica o sistema para consultar os perfis. O valor padrão, quando omitido, é <code class="docutils literal notranslate"><span class="pre">0</span></code>, tratado pelo contrato legado como código não informado.</p></td>
+</tr>
+</tbody>
+</table>
+<p>O serializer valida o tipo e os limites numéricos de <code class="docutils literal notranslate"><span class="pre">codigoSistema</span></code> antes de chamar o serviço. A senha não é devolvida na resposta.</p>
+</section>
+<section id="fluxo-de-autenticacao-externa">
+<h3>Fluxo de autenticação externa<a class="headerlink" href="#fluxo-de-autenticacao-externa" title="Link para este cabeçalho"></a></h3>
+<ol class="arabic simple">
+<li><p>O Gateway valida a API Key, o formato da requisição e o código do sistema. O código <code class="docutils literal notranslate"><span class="pre">0</span></code> é rejeitado antes de consultar as integrações; um login ausente também interrompe o fluxo.</p></li>
+<li><p>O Gateway consulta o MS-Abrangência em <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/abrangencia/usuarios/{usuario}/dados-funcionais-autenticacao-externa</span></code>. A consulta ocorre <strong>antes da validação da senha</strong>, preservando a ordem do legado.</p></li>
+<li><p>O Gateway chama <code class="docutils literal notranslate"><span class="pre">keycloak_admin.autenticar(usuario,</span> <span class="pre">senha)</span></code>, que resolve a autenticação por RF e valida a credencial no Keycloak.</p></li>
+<li><p>Se o usuário não existir, a senha for inválida ou a conta estiver desabilitada, a autenticação não é concluída.</p></li>
+<li><p>Para uma conta ativa, o Gateway seleciona o client do sistema, consultando as roles atribuídas ao usuário no Keycloak.</p></li>
+<li><p>O Gateway combina os dados cadastrais, os GUIDs dos grupos CoreSSO e os dados funcionais, devolvendo os dez campos esperados pelo consumidor legado.</p></li>
+</ol>
+</section>
+<section id="composicao-dos-dados-de-retorno">
+<h3>Composição dos dados de retorno<a class="headerlink" href="#composicao-dos-dados-de-retorno" title="Link para este cabeçalho"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Campo</p></th>
+<th class="head"><p>Origem e regra</p></th>
+<th class="head"><p>Formato</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">usuarioId</span></code></p></td>
+<td><p>Atributo <code class="docutils literal notranslate"><span class="pre">id_coresso</span></code> da conta no Keycloak; <strong>não</strong> é o UUID interno do Keycloak (<code class="docutils literal notranslate"><span class="pre">kc_user_id</span></code>).</p></td>
+<td><p>UUID ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nome</span></code></p></td>
+<td><p>Nome disponibilizado pela autenticação do Keycloak, composto pelos nomes e sobrenomes da conta.</p></td>
+<td><p>String ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">codigoRf</span></code></p></td>
+<td><p>Valor original informado em <code class="docutils literal notranslate"><span class="pre">usuario</span></code> na requisição.</p></td>
+<td><p>String</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">numeroDocumento</span></code></p></td>
+<td><p>Atributo <code class="docutils literal notranslate"><span class="pre">cpf</span></code> da conta no Keycloak.</p></td>
+<td><p>String ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">email</span></code></p></td>
+<td><p>E-mail cadastrado no Keycloak.</p></td>
+<td><p>String ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">perfis</span></code></p></td>
+<td><p>GUIDs de grupos CoreSSO obtidos das roles do client associado ao sistema.</p></td>
+<td><p>Lista de UUIDs ou <code class="docutils literal notranslate"><span class="pre">[]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cargos</span></code></p></td>
+<td><p>Cargos retornados pelo MS-Abrangência.</p></td>
+<td><p>Lista de <code class="docutils literal notranslate"><span class="pre">{codigo,</span> <span class="pre">nome}</span></code> ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cargosSobrePosto</span></code></p></td>
+<td><p>Cargos ou funções sobrepostas retornados pelo MS-Abrangência.</p></td>
+<td><p>Lista de <code class="docutils literal notranslate"><span class="pre">{codigo,</span> <span class="pre">nome}</span></code> ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unidadesLotacao</span></code></p></td>
+<td><p>Unidades de lotação retornadas pelo MS-Abrangência.</p></td>
+<td><p>Lista de <code class="docutils literal notranslate"><span class="pre">{codigo,</span> <span class="pre">nomeUnidade}</span></code> ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unidadeExercicio</span></code></p></td>
+<td><p>Unidade de exercício retornada pelo MS-Abrangência.</p></td>
+<td><p>Objeto <code class="docutils literal notranslate"><span class="pre">{codigo,</span> <span class="pre">nomeUnidade}</span></code> ou <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="selecao-dos-perfis-coresso">
+<h3>Seleção dos perfis CoreSSO<a class="headerlink" href="#selecao-dos-perfis-coresso" title="Link para este cabeçalho"></a></h3>
+<ul class="simple">
+<li><p>O Gateway procura clients com <code class="docutils literal notranslate"><span class="pre">coresso_sis_id</span></code> igual ao <code class="docutils literal notranslate"><span class="pre">codigoSistema</span></code> informado e seleciona aquele cujo <code class="docutils literal notranslate"><span class="pre">clientId</span></code> termina com <code class="docutils literal notranslate"><span class="pre">-&lt;sufixo&gt;</span></code>, sem diferenciar maiúsculas e minúsculas.</p></li>
+<li><p>O sufixo é lido de <code class="docutils literal notranslate"><span class="pre">KEYCLOAK_SUFIXO_CLIENT</span></code>, quando definido nas configurações Django; na ausência dele, o serviço utiliza <code class="docutils literal notranslate"><span class="pre">prod</span></code>.</p></li>
+<li><p>As roles atribuídas ao usuário são consultadas no client selecionado. Se necessário, o Gateway busca os detalhes da role para recuperar seus atributos.</p></li>
+<li><p>Somente roles com <code class="docutils literal notranslate"><span class="pre">coresso_gru_id</span></code> válido são incluídas em <code class="docutils literal notranslate"><span class="pre">perfis</span></code>; o valor deve ser um UUID e o atributo <code class="docutils literal notranslate"><span class="pre">coresso_sis_id</span></code> da role deve corresponder ao sistema solicitado.</p></li>
+<li><p>Quando não existe client com o código do sistema, ou quando não há roles elegíveis, <code class="docutils literal notranslate"><span class="pre">perfis</span></code> é uma lista vazia.</p></li>
+</ul>
+</section>
+<section id="id1">
+<h3>Respostas<a class="headerlink" href="#id1" title="Link para este cabeçalho"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>HTTP</p></th>
+<th class="head"><p>Comportamento</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">OK</span></code></p></td>
+<td><p>Credenciais válidas e conta ativa; retorna os dez campos do contrato legado, inclusive quando <code class="docutils literal notranslate"><span class="pre">perfis</span></code> é uma lista vazia.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code></p></td>
+<td><p>Entrada inválida (por exemplo, <code class="docutils literal notranslate"><span class="pre">codigoSistema</span></code> fora do tipo ou dos limites) ou falha técnica de integração, retornada com mensagem genérica.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code></p></td>
+<td><p>API Key ausente ou inválida, usuário não encontrado, conta autenticada marcada como inativa ou credenciais incorretas.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">601</span></code> (legado)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">codigoSistema</span></code> igual a <code class="docutils literal notranslate"><span class="pre">0</span></code> ou omitido; retorna a mensagem <code class="docutils literal notranslate"><span class="pre">&quot;Informe</span> <span class="pre">o</span> <span class="pre">código</span> <span class="pre">do</span> <span class="pre">sistema.&quot;</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>O status <code class="docutils literal notranslate"><span class="pre">601</span></code> preserva o comportamento da API legada, embora não pertença ao intervalo padronizado de códigos HTTP. Para erros de autenticação de negócio, a API retorna as mensagens como strings JSON: <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">não</span> <span class="pre">encontrado.&quot;</span></code> ou <code class="docutils literal notranslate"><span class="pre">&quot;Usuário</span> <span class="pre">ou</span> <span class="pre">senha</span> <span class="pre">incorretos.&quot;</span></code>.</p>
+<p>Erros técnicos de consulta ao Keycloak, inconsistência de roles, falhas do MS-Abrangência e outras exceções capturadas pela view retornam <code class="docutils literal notranslate"><span class="pre">400</span></code> com a mensagem genérica:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="s2">"Houve um comportamento inesperado do sistema. Por favor, contate a SME."</span>
+</pre></div>
+</div>
+</section>
+<section id="exemplo-de-autenticacao-concluida">
+<h3>Exemplo de autenticação concluída<a class="headerlink" href="#exemplo-de-autenticacao-concluida" title="Link para este cabeçalho"></a></h3>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"usuarioId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"11111111-2222-4333-8444-555555555555"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"nome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Maria Silva"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"codigoRf"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"numeroDocumento"</span><span class="p">:</span><span class="w"> </span><span class="s2">"00123456789"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"email"</span><span class="p">:</span><span class="w"> </span><span class="s2">"maria@exemplo.com"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"perfis"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"22222222-3333-4444-8555-666666666666"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"cargos"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"codigo"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"nome"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Professor"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"cargosSobrePosto"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+<span class="w">  </span><span class="nt">"unidadesLotacao"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"codigo"</span><span class="p">:</span><span class="w"> </span><span class="s2">"123"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nomeUnidade"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EMEF Exemplo"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"unidadeExercicio"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>O endpoint não modifica usuários, senhas, vínculos ou roles: apenas autentica e consulta os dados necessários para compor a resposta legada.</p>
+</section>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Rodapé">
+        <a href="gestao_usuario.html" class="btn btn-neutral float-left" title="Gestão de Usuário" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Anterior</a>
+        <a href="eol_autenticacao_sgp.html" class="btn btn-neutral float-right" title="EOL Autenticação SGP" accesskey="n" rel="next">Próximo <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -13,7 +13,7 @@
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=2346ddef"></script>
+      <script src="../../../_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../_static/translations.js?v=71a39b36"></script>
@@ -44,7 +44,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../api.html">Referência de código</a></li>
 </ul>
 
@@ -80,11 +84,12 @@
 <span class="sd">mantendo um único jeito de instanciar ``KeycloakAdmin`` na</span>
 <span class="sd">plataforma SME-Identidade.</span>
 
-<span class="sd">As rotas de recuperação/alteração de senha e alteração de e-mail</span>
-<span class="sd">delegam integralmente ao Keycloak — não reimplementam geração de</span>
-<span class="sd">token de recuperação nem envio de e-mail, usam os mecanismos nativos</span>
-<span class="sd">(``send_update_account``, ``set_user_password``) já providos pelo</span>
-<span class="sd">Keycloak, evitando duplicar lógica de segurança sensível.</span>
+<span class="sd">As operações nativas deste módulo usam ``send_update_account``,</span>
+<span class="sd">``set_user_password`` e os demais recursos do Keycloak.</span>
+
+<span class="sd">O fluxo de recuperação compatível com o legado reutiliza este cliente</span>
+<span class="sd">pelo adaptador ``apps.provedores.keycloak``. Nesse fluxo, os códigos</span>
+<span class="sd">de recuperação e o envio de e-mail são gerenciados pelo MS-Token.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -96,7 +101,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">jwcrypto.jwt</span><span class="w"> </span><span class="kn">import</span> <span class="n">JWTExpired</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakAuthenticationError</span><span class="p">,</span> <span class="n">KeycloakPostError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">KeycloakAuthenticationError</span><span class="p">,</span>
+    <span class="n">KeycloakPostError</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="n">ERRO_USUARIO_NAO_ENCONTRADO</span> <span class="o">=</span> <span class="s2">"usuário não encontrado"</span>
 <span class="n">_TOKEN_TYPE_BEARER</span> <span class="o">=</span> <span class="s2">"Bearer"</span>
@@ -104,21 +112,57 @@
 
 <div class="viewcode-block" id="obter_admin_keycloak">
 <a class="viewcode-back" href="../../../api.html#apps.autenticacao.keycloak_admin.obter_admin_keycloak">[documentos]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">obter_admin_keycloak</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Retorna um cliente Keycloak Admin autenticado.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">obter_admin_keycloak</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">max_retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Inicializa o cliente administrativo do Keycloak.</span>
+
+<span class="sd">    Utiliza uma Service Account dedicada ao Gateway, autenticada</span>
+<span class="sd">    via client_credentials no realm configurado. As operações</span>
+<span class="sd">    administrativas são autorizadas conforme as permissões</span>
+<span class="sd">    atribuídas à conta de serviço.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        max_retries: Número máximo de tentativas adicionais</span>
+<span class="sd">            nas requisições HTTP ao Keycloak.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        Instância de ``KeycloakAdmin`` conectada ao realm</span>
-<span class="sd">        configurado em ``settings.KEYCLOAK_REALM``.</span>
+<span class="sd">        Instância de KeycloakAdmin configurada para autenticação</span>
+<span class="sd">        administrativa via M2M.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakAdmin</span>
 
     <span class="k">return</span> <span class="n">KeycloakAdmin</span><span class="p">(</span>
         <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
-        <span class="n">username</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_USUARIO_ADMIN</span><span class="p">,</span>
-        <span class="n">password</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_SENHA_ADMIN</span><span class="p">,</span>
+        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_CLIENT_ID</span><span class="p">,</span>
+        <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_CLIENT_SECRET</span><span class="p">,</span>
+        <span class="n">grant_type</span><span class="o">=</span><span class="s2">"client_credentials"</span><span class="p">,</span>
         <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
-        <span class="n">user_realm_name</span><span class="o">=</span><span class="s2">"master"</span><span class="p">,</span>
+        <span class="n">user_realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
+        <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
+        <span class="n">max_retries</span><span class="o">=</span><span class="n">max_retries</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="obter_openid_keycloak">
+<a class="viewcode-back" href="../../../api.html#apps.autenticacao.keycloak_admin.obter_openid_keycloak">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">obter_openid_keycloak</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">KeycloakOpenID</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Inicializa o cliente OpenID Connect do Gateway.</span>
+
+<span class="sd">    Utiliza um client confidencial dedicado à autenticação dos</span>
+<span class="sd">    usuários finais via password grant, à emissão de tokens</span>
+<span class="sd">    e ao encerramento de sessões no realm configurado.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Instância de KeycloakOpenID configurada para autenticação</span>
+<span class="sd">        e gerenciamento de sessões dos usuários.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
+
+    <span class="k">return</span> <span class="n">KeycloakOpenID</span><span class="p">(</span>
+        <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
+        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_ID</span><span class="p">,</span>
+        <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_SECRET</span><span class="p">,</span>
+        <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
         <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
     <span class="p">)</span></div>
 
@@ -172,7 +216,7 @@
     <span class="n">admin</span><span class="o">.</span><span class="n">send_update_account</span><span class="p">(</span>
         <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span>
         <span class="n">payload</span><span class="o">=</span><span class="p">[</span><span class="s2">"UPDATE_PASSWORD"</span><span class="p">],</span>
-        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_ID</span><span class="p">,</span>
+        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_ID</span><span class="p">,</span>
     <span class="p">)</span></div>
 
 
@@ -195,7 +239,7 @@
     <span class="n">user_id</span> <span class="o">=</span> <span class="n">_resolver_user_id</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">login</span><span class="p">)</span>
     <span class="n">admin</span><span class="o">.</span><span class="n">send_verify_email</span><span class="p">(</span>
         <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span>
-        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_ID</span><span class="p">,</span>
+        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_ID</span><span class="p">,</span>
     <span class="p">)</span></div>
 
 
@@ -237,7 +281,7 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="n">admin</span><span class="o">.</span><span class="n">send_verify_email</span><span class="p">(</span>
             <span class="n">user_id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span>
-            <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_ID</span><span class="p">,</span>
+            <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_GATEWAY_OIDC_CLIENT_ID</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"email_alterado"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"verificacao_enviada"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}</span>
@@ -363,27 +407,23 @@
 <span class="sd">        senha: Senha em texto plano.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        Dict com ``autenticado`` (bool) e, se sucesso, os dados da</span>
-<span class="sd">        conta (``kc_user_id``, ``username``, ``nome``, ``email``,</span>
-<span class="sd">        ``ativo``), ``roles`` (``realm_access``/``resource_access``</span>
-<span class="sd">        extraídos do access token) e do token (``access_token``,</span>
-<span class="sd">        ``refresh_token``, ``expires_in``); se falha, ``erro`` com o</span>
-<span class="sd">        motivo.</span>
+<span class="sd">        Dicionário com ``autenticado`` e, em caso de sucesso,</span>
+<span class="sd">        os dados da conta, incluindo ``kc_user_id`` (identificador</span>
+<span class="sd">        interno do Keycloak), ``id_coresso`` (identificador original</span>
+<span class="sd">        do CoreSSO), ``username``, ``nome``,</span>
+<span class="sd">        ``email``, ``ativo``, ``cpf`` e ``rf``.</span>
+<span class="sd">        Inclui também ``roles`` e os tokens de autenticação</span>
+<span class="sd">        (``access_token``, ``refresh_token`` e ``expires_in``).</span>
+<span class="sd">        Em caso de falha, retorna ``autenticado=False`` e ``erro``</span>
+<span class="sd">        com o motivo.</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
-
     <span class="n">admin</span> <span class="o">=</span> <span class="n">obter_admin_keycloak</span><span class="p">()</span>
     <span class="n">conta</span> <span class="o">=</span> <span class="n">buscar_usuario_por_login</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">login</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">conta</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"autenticado"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"erro"</span><span class="p">:</span> <span class="n">ERRO_USUARIO_NAO_ENCONTRADO</span><span class="p">}</span>
 
-    <span class="n">kc_openid</span> <span class="o">=</span> <span class="n">KeycloakOpenID</span><span class="p">(</span>
-        <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
-        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_ID</span><span class="p">,</span>
-        <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_SECRET</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
-        <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">kc_openid</span> <span class="o">=</span> <span class="n">obter_openid_keycloak</span><span class="p">()</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">kc_openid</span><span class="o">.</span><span class="n">token</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="n">login</span><span class="p">),</span> <span class="n">senha</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
@@ -403,6 +443,7 @@
         <span class="s2">"ativo"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">)),</span>
         <span class="s2">"cpf"</span><span class="p">:</span> <span class="p">(</span><span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"cpf"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
         <span class="s2">"rf"</span><span class="p">:</span> <span class="p">(</span><span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rf"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
+        <span class="s2">"id_coresso"</span><span class="p">:</span> <span class="p">(</span><span class="n">atributos</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id_coresso"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
         <span class="s2">"roles"</span><span class="p">:</span> <span class="p">{</span>
             <span class="s2">"realm_access"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"realm_access"</span><span class="p">,</span> <span class="p">{}),</span>
             <span class="s2">"resource_access"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resource_access"</span><span class="p">,</span> <span class="p">{}),</span>
@@ -437,18 +478,12 @@
 <span class="sd">        usado para o gatilho de auditoria; ``None`` se não for</span>
 <span class="sd">        possível decodificar).</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakPostError</span>
 
     <span class="n">kc_user_id</span> <span class="o">=</span> <span class="n">decodificar_claims_token</span><span class="p">(</span><span class="n">refresh_token</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sub"</span><span class="p">)</span>
 
-    <span class="n">kc_openid</span> <span class="o">=</span> <span class="n">KeycloakOpenID</span><span class="p">(</span>
-        <span class="n">server_url</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_URL_SERVIDOR</span><span class="p">,</span>
-        <span class="n">client_id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_ID</span><span class="p">,</span>
-        <span class="n">client_secret_key</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_LOGIN_CLIENT_SECRET</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">realm_name</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
-        <span class="n">verify</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_VERIFICAR_SSL</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="n">kc_openid</span> <span class="o">=</span> <span class="n">obter_openid_keycloak</span><span class="p">()</span>
+
     <span class="k">try</span><span class="p">:</span>
         <span class="n">kc_openid</span><span class="o">.</span><span class="n">logout</span><span class="p">(</span><span class="n">refresh_token</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">KeycloakPostError</span><span class="p">:</span>

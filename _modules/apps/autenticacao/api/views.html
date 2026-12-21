@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=2346ddef"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -44,7 +44,11 @@
               <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
 </ul>
 
@@ -73,28 +77,7 @@
            <div itemprop="articleBody">
              
   <h1>Código-fonte para apps.autenticacao.api.views</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""Views do fluxo de login e níveis de acesso.</span>
-
-<span class="sd">Endpoints de entrada do Gateway para o domínio de autenticação e</span>
-<span class="sd">autorização. Todas consultam serviços reais: ``LoginView`` e</span>
-<span class="sd">``DadosUsuarioView`` falam com o Keycloak (via</span>
-<span class="sd">``apps.autenticacao.keycloak_admin``, mesmo padrão do comando</span>
-<span class="sd">``validar_login`` do SME-Identidade-ETL); ``LoginView``,</span>
-<span class="sd">``PerfisPorLoginView`` e ``DadosAcessoView`` também consultam a</span>
-<span class="sd">projeção de autorização no SME-Identidade-Token-Microsservico (via</span>
-<span class="sd">``apps.core.clientes.token_ms``), responsável por gerar o token</span>
-<span class="sd">enriquecido a partir dos dados da conta e da projeção do usuário.</span>
-
-<span class="sd">``LoginView`` já devolve a resposta completa numa única chamada</span>
-<span class="sd">(token enriquecido + claims + perfis + permissões), sem exigir uma</span>
-<span class="sd">segunda requisição a ``DadosAcessoView``. As demais views seguem</span>
-<span class="sd">disponíveis para consulta avulsa (ex.: recarregar perfis sem logar</span>
-<span class="sd">de novo).</span>
-
-<span class="sd">Todas as views exigem autenticação via ``AutenticacaoApiKey``, no</span>
-<span class="sd">mesmo padrão usado pelo SME-Identidade-ETL e pelo</span>
-<span class="sd">SME-Identidade-Token-Microsservico.</span>
-<span class="sd">"""</span>
+<span></span><span class="sd">"""Views do fluxo de login e níveis de acesso."""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 
@@ -138,53 +121,10 @@
 <span class="n">_client</span> <span class="o">=</span> <span class="n">get_api_client</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_obter_token_enriquecido</span><span class="p">(</span>
-    <span class="n">conta_keycloak</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
-    <span class="n">perfil</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Obtém o token enriquecido gerado pelo Token-MS.</span>
-
-<span class="sd">    O Token-MS é responsável por montar e assinar o token</span>
-<span class="sd">    enriquecido. Em caso de indisponibilidade do serviço ou ausência</span>
-<span class="sd">    de dados para o usuário, retorna ``None`` para que o login não</span>
-<span class="sd">    falhe por causa de uma dependência complementar.</span>
-
-<span class="sd">    Args:</span>
-<span class="sd">        conta_keycloak: Dados da conta autenticada no Keycloak.</span>
-<span class="sd">        perfil: Identificador do perfil selecionado pelo usuário.</span>
-
-<span class="sd">    Returns:</span>
-<span class="sd">        Corpo da resposta contendo o token enriquecido e sua data de</span>
-<span class="sd">        expiração, ou ``None`` caso não seja possível obtê-los.</span>
-<span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">resposta</span> <span class="o">=</span> <span class="n">_client</span><span class="o">.</span><span class="n">post</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"/api/v1/token/enriquecido/</span><span class="si">{</span><span class="n">conta_keycloak</span><span class="p">[</span><span class="s1">'kc_user_id'</span><span class="p">]</span><span class="si">}</span><span class="s2">/"</span><span class="p">,</span>
-            <span class="n">payload</span><span class="o">=</span><span class="p">{</span>
-                <span class="o">**</span><span class="n">conta_keycloak</span><span class="p">,</span>
-                <span class="s2">"perfil"</span><span class="p">:</span> <span class="n">perfil</span><span class="p">,</span>
-            <span class="p">},</span>
-        <span class="p">)</span>
-    <span class="k">except</span> <span class="n">httpx</span><span class="o">.</span><span class="n">HTTPError</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-
-    <span class="k">if</span> <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">!=</span> <span class="mi">200</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">corpo</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">resposta</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">corpo</span>
-
-
 <div class="viewcode-block" id="LoginView">
 <a class="viewcode-back" href="../../../../api.html#apps.autenticacao.api.views.LoginView">[documentos]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LoginView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Autentica um usuário no Keycloak.</span>
-
-<span class="sd">    Equivale à Etapa 1 do fluxo legado</span>
-<span class="sd">    (``POST /api/v1/autenticacao``), mas autentica de verdade contra</span>
-<span class="sd">    o Keycloak — resolve ``login`` (RF, CPF, e-mail ou username) para</span>
-<span class="sd">    a conta real e valida a senha via OpenID Connect (grant type</span>
-<span class="sd">    ``password``).</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Autentica um usuário no Keycloak e retorna os tokens OIDC."""</span>
 
     <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
 
@@ -198,27 +138,14 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Recebe login/senha e autentica contra o Keycloak.</span>
 
-<span class="sd">        Resposta completa numa única chamada: além dos tokens OIDC</span>
-<span class="sd">        brutos do Keycloak, solicita ao Token-MS o token</span>
-<span class="sd">        enriquecido já gerado e sua data de expiração —</span>
-<span class="sd">        sem exigir uma segunda requisição a</span>
-<span class="sd">        ``DadosAcessoView``. Ausência de projeção no Token-MS (ou o</span>
-<span class="sd">        serviço fora do ar) não bloqueia o login, já a autenticação</span>
-<span class="sd">        no Keycloak é o que importa: as claims de ``perfis``/</span>
-<span class="sd">        ``permissoes`` dentro do token enriquecido ficam vazias nesse</span>
-<span class="sd">        caso.</span>
-
-<span class="sd">        Autenticado o usuário, dispara também o gatilho de auditoria</span>
-<span class="sd">        — acessório e silencioso em caso de falha, pelo mesmo motivo</span>
-<span class="sd">        que o token enriquecido: o login já aconteceu de verdade no</span>
-<span class="sd">        Keycloak e não deve ser desfeito por uma dependência</span>
-<span class="sd">        complementar.</span>
+<span class="sd">        Após autenticar, dispara o gatilho de auditoria sem deixar que</span>
+<span class="sd">        uma falha no aviso impeça o login.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            request: Requisição HTTP com ``login`` e ``senha``.</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            Identidade autenticada + tokens (OIDC e enriquecido);</span>
+<span class="sd">            Identidade autenticada e tokens OIDC do Keycloak;</span>
 <span class="sd">            ``401`` se a senha for inválida; ``204`` (sem corpo) se o</span>
 <span class="sd">            login não existir no Keycloak.</span>
 <span class="sd">        """</span>
@@ -237,14 +164,6 @@
         <span class="n">disparar_gatilho</span><span class="p">(</span>
             <span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
             <span class="n">resultado</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kc_user_id"</span><span class="p">),</span>
-        <span class="p">)</span>
-
-        <span class="n">token_enriquecido</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">_obter_token_enriquecido</span><span class="p">(</span><span class="n">resultado</span><span class="p">,</span> <span class="n">perfil</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
-        <span class="p">)</span>
-        <span class="n">resultado</span><span class="p">[</span><span class="s2">"token_enriquecido"</span><span class="p">]</span> <span class="o">=</span> <span class="n">token_enriquecido</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span>
-        <span class="n">resultado</span><span class="p">[</span><span class="s2">"data_expiracao_token_enriquecido"</span><span class="p">]</span> <span class="o">=</span> <span class="n">token_enriquecido</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
-            <span class="s2">"data_expiracao"</span>
         <span class="p">)</span>
 
         <span class="n">saida</span> <span class="o">=</span> <span class="n">LoginResponseSerializer</span><span class="p">(</span><span class="n">resultado</span><span class="p">)</span>
@@ -595,13 +514,7 @@
 <div class="viewcode-block" id="ValidarTokenView">
 <a class="viewcode-back" href="../../../../api.html#apps.autenticacao.api.views.ValidarTokenView">[documentos]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ValidarTokenView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Valida um token enriquecido, sem exigir decodificação no cliente.</span>
-
-<span class="sd">    O Gateway é quem devolve o ``token_enriquecido`` no login — faz</span>
-<span class="sd">    sentido também ser o ponto de entrada para validá-lo depois,</span>
-<span class="sd">    sem o consumidor precisar saber que quem assina de fato é o</span>
-<span class="sd">    Token-MS nem chamá-lo diretamente.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Valida um token enriquecido sem exigir decodificação no cliente."""</span>
 
     <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
 

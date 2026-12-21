@@ -1,0 +1,447 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.eol_autenticacao.services.autenticacao &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.eol_autenticacao.services.autenticacao</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.eol_autenticacao.services.autenticacao</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Regras dos fluxos EOL de autenticação com e sem senha."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">secrets</span><span class="w"> </span><span class="kn">import</span> <span class="n">compare_digest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">string</span><span class="w"> </span><span class="kn">import</span> <span class="n">Formatter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Literal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services</span><span class="w"> </span><span class="kn">import</span> <span class="n">clientes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.contratos</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+    <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">,</span>
+    <span class="n">ContaJaExisteError</span><span class="p">,</span>
+    <span class="n">ProvedorIndisponivelError</span><span class="p">,</span>
+    <span class="n">TempoLimiteProvedorError</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.fabrica</span><span class="w"> </span><span class="kn">import</span> <span class="n">obter_provedor_identidade</span>
+
+<span class="n">_SISTEMA_SGP</span> <span class="o">=</span> <span class="mi">1000</span>
+<span class="n">_TAMANHO_RF</span> <span class="o">=</span> <span class="mi">7</span>
+<span class="n">_TAMANHO_SUFIXO_LOGIN</span> <span class="o">=</span> <span class="mi">4</span>
+
+<span class="n">MotivoFalha</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span>
+    <span class="s2">"credenciais_invalidas"</span><span class="p">,</span>
+    <span class="s2">"usuario_nao_encontrado"</span><span class="p">,</span>
+    <span class="s2">"integracao"</span><span class="p">,</span>
+    <span class="s2">"timeout"</span><span class="p">,</span>
+    <span class="s2">"funcoes_externas_nao_vinculadas"</span><span class="p">,</span>
+<span class="p">]</span>
+
+
+<div class="viewcode-block" id="AutenticacaoError">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.AutenticacaoError">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutenticacaoError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Impede a autenticação pelo motivo informado."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">motivo</span><span class="p">:</span> <span class="n">MotivoFalha</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Registra a causa da falha de autenticação.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            motivo: Código que identifica a causa da falha.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">motivo</span> <span class="o">=</span> <span class="n">motivo</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">motivo</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="DadosAutenticacao">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.DadosAutenticacao">[documentos]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">slots</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Dados da conta e resultado da autenticação para os endpoints EOL."""</span>
+
+    <span class="n">usuario_id</span><span class="p">:</span> <span class="n">UUID</span>
+    <span class="n">codigo_rf</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">ativo</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">senha_padrao</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+
+
+
+<div class="viewcode-block" id="eh_candidato_externo">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.eh_candidato_externo">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">eh_candidato_externo</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Classifica o login segundo a regra legada de candidato externo.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login a classificar.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True se o login contiver apenas dígitos decimais e tiver mais de</span>
+<span class="sd">        sete caracteres. Caso contrário, retorna False.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Nenhuma exceção para entradas do tipo str.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">login</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">_TAMANHO_RF</span> <span class="ow">and</span> <span class="n">login</span><span class="o">.</span><span class="n">isdecimal</span><span class="p">()</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_obter_id_coresso</span><span class="p">(</span><span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UUID</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Valida os identificadores e retorna o UUID de compatibilidade."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">id_coresso</span> <span class="o">=</span> <span class="n">UUID</span><span class="p">((</span><span class="n">conta</span><span class="o">.</span><span class="n">id_coresso</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">id_coresso</span><span class="o">.</span><span class="n">int</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">conta</span><span class="o">.</span><span class="n">id</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">id_coresso</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_senha_eh_padrao</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Compara a senha fornecida com a senha padrão gerada para o login.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login informado na requisição.</span>
+<span class="sd">        senha: Senha recebida, com os espaços originais.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True se a senha corresponder ao padrão configurado.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        AutenticacaoError: Se o formato estiver ausente ou for inválido.</span>
+<span class="sd">    """</span>
+    <span class="n">formato</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">formato</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">partes</span> <span class="o">=</span> <span class="n">Formatter</span><span class="p">()</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">formato</span><span class="p">)</span>
+        <span class="n">campos</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">(</span><span class="n">campo</span><span class="p">,</span> <span class="n">especificacao</span><span class="p">,</span> <span class="n">conversao</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">campo</span><span class="p">,</span> <span class="n">especificacao</span><span class="p">,</span> <span class="n">conversao</span> <span class="ow">in</span> <span class="n">partes</span>
+            <span class="k">if</span> <span class="n">campo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="p">]</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+    <span class="k">if</span> <span class="n">campos</span> <span class="o">!=</span> <span class="p">[(</span><span class="s2">"sufixo_login"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="kc">None</span><span class="p">)]:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span>
+
+    <span class="n">sufixo</span> <span class="o">=</span> <span class="n">login</span><span class="p">[</span><span class="o">-</span><span class="n">_TAMANHO_SUFIXO_LOGIN</span><span class="p">:]</span><span class="o">.</span><span class="n">zfill</span><span class="p">(</span><span class="n">_TAMANHO_SUFIXO_LOGIN</span><span class="p">)</span>
+    <span class="n">senha_esperada</span> <span class="o">=</span> <span class="n">formato</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">sufixo_login</span><span class="o">=</span><span class="n">sufixo</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">compare_digest</span><span class="p">(</span>
+        <span class="n">senha</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"surrogatepass"</span><span class="p">),</span>
+        <span class="n">senha_esperada</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"surrogatepass"</span><span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cadastrar_primeiro_acesso</span><span class="p">(</span>
+    <span class="n">provedor</span><span class="p">:</span> <span class="n">ProvedorIdentidade</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Provisiona a conta ou a autentica após conflito de criação."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">login</span><span class="o">.</span><span class="n">isascii</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">login</span><span class="o">.</span><span class="n">isdecimal</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"credenciais_invalidas"</span><span class="p">)</span>
+    <span class="n">usuario_eol</span> <span class="o">=</span> <span class="n">clientes</span><span class="o">.</span><span class="n">obter_usuario_eol</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">usuario_eol</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"credenciais_invalidas"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">usuario_eol</span><span class="o">.</span><span class="n">rf</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">usuario_eol</span><span class="o">.</span><span class="n">cpf</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">usuario_eol</span><span class="o">.</span><span class="n">nome</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_senha_eh_padrao</span><span class="p">(</span><span class="n">login</span><span class="p">,</span> <span class="n">senha</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"credenciais_invalidas"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">criar_usuario</span><span class="p">(</span>
+            <span class="n">login</span><span class="o">=</span><span class="n">login</span><span class="p">,</span>
+            <span class="n">senha</span><span class="o">=</span><span class="n">senha</span><span class="p">,</span>
+            <span class="n">nome</span><span class="o">=</span><span class="n">usuario_eol</span><span class="o">.</span><span class="n">nome</span><span class="p">,</span>
+            <span class="n">email</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+            <span class="n">rf</span><span class="o">=</span><span class="n">usuario_eol</span><span class="o">.</span><span class="n">rf</span><span class="p">,</span>
+            <span class="n">cpf</span><span class="o">=</span><span class="n">usuario_eol</span><span class="o">.</span><span class="n">cpf</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">ContaJaExisteError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="n">conta_existente</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">buscar_usuario_compatibilidade</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">conta_existente</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+        <span class="k">return</span> <span class="n">_autenticar_conta_existente</span><span class="p">(</span>
+            <span class="n">provedor</span><span class="p">,</span>
+            <span class="n">conta_existente</span><span class="p">,</span>
+            <span class="n">login</span><span class="p">,</span>
+            <span class="n">senha</span><span class="p">,</span>
+            <span class="n">candidato_externo</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+            <span class="n">usuario_eol</span><span class="o">=</span><span class="n">usuario_eol</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">conta</span><span class="o">.</span><span class="n">ativo</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">DadosAutenticacao</span><span class="p">(</span>
+        <span class="n">usuario_id</span><span class="o">=</span><span class="n">_obter_id_coresso</span><span class="p">(</span><span class="n">conta</span><span class="p">),</span>
+        <span class="n">codigo_rf</span><span class="o">=</span><span class="n">usuario_eol</span><span class="o">.</span><span class="n">rf</span><span class="p">,</span>
+        <span class="n">nome</span><span class="o">=</span><span class="n">conta</span><span class="o">.</span><span class="n">nome</span><span class="p">,</span>
+        <span class="n">senha_padrao</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="consultar_dados_conta">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.consultar_dados_conta">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">consultar_dados_conta</span><span class="p">(</span>
+    <span class="n">provedor</span><span class="p">:</span> <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+    <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+    <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">candidato_externo</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">senha_padrao</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">usuario_eol</span><span class="p">:</span> <span class="n">clientes</span><span class="o">.</span><span class="n">DadosUsuarioEol</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Sincroniza o nome e verifica a elegibilidade da conta conhecida.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        provedor: Adaptador usado para sincronizar o nome.</span>
+<span class="sd">        conta: Cadastro da conta ativa no provedor.</span>
+<span class="sd">        login: Login informado na requisição.</span>
+<span class="sd">        candidato_externo: Indica se a conta exige verificação de vínculo.</span>
+<span class="sd">        senha_padrao: Indica se a senha informada coincide com a padrão.</span>
+<span class="sd">        usuario_eol: Cadastro do usuário no EOL. Se omitido, a função</span>
+<span class="sd">            consulta o EOL pelo CPF do candidato externo ou pelo RF.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Dados da conta elegível para o endpoint de autenticação.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        AutenticacaoError: Se o identificador do provedor estiver ausente,</span>
+<span class="sd">            o UUID de compatibilidade for inválido ou zerado, ou o candidato</span>
+<span class="sd">            externo sem perfil no SGP não atender às regras de elegibilidade</span>
+<span class="sd">            (funções externas vinculadas e contrato ativo em uma delas).</span>
+<span class="sd">        AlteracaoNomeRejeitadaError: Se o provedor rejeitar o nome.</span>
+<span class="sd">        TempoLimiteProvedorError: Se a atualização do nome exceder o prazo.</span>
+<span class="sd">        ProvedorIndisponivelError: Se a sincronização do nome falhar.</span>
+<span class="sd">        clientes.TempoLimiteConsultaError: Se uma consulta exceder o prazo.</span>
+<span class="sd">        clientes.ConsultaServicoError: Se falhar uma consulta de integração.</span>
+<span class="sd">    """</span>
+    <span class="n">id_coresso</span> <span class="o">=</span> <span class="n">_obter_id_coresso</span><span class="p">(</span><span class="n">conta</span><span class="p">)</span>
+    <span class="n">codigo_rf</span> <span class="o">=</span> <span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">rf</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">or</span> <span class="n">login</span>
+    <span class="k">if</span> <span class="n">usuario_eol</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">usuario_eol</span> <span class="o">=</span> <span class="n">clientes</span><span class="o">.</span><span class="n">obter_usuario_eol</span><span class="p">(</span>
+            <span class="n">login</span> <span class="k">if</span> <span class="n">candidato_externo</span> <span class="k">else</span> <span class="n">codigo_rf</span><span class="p">,</span>
+            <span class="n">por_cpf</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">nome_eol</span> <span class="o">=</span> <span class="n">usuario_eol</span><span class="o">.</span><span class="n">nome</span> <span class="k">if</span> <span class="n">usuario_eol</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">nome_eol</span> <span class="ow">and</span> <span class="n">nome_eol</span> <span class="o">!=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">nome</span><span class="o">.</span><span class="n">split</span><span class="p">()):</span>
+        <span class="n">provedor</span><span class="o">.</span><span class="n">alterar_nome</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">nome_eol</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">candidato_externo</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">clientes</span><span class="o">.</span><span class="n">possui_perfil_no_sistema</span><span class="p">(</span>
+        <span class="n">conta</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">_SISTEMA_SGP</span>
+    <span class="p">):</span>
+        <span class="n">funcoes_externas</span> <span class="o">=</span> <span class="n">clientes</span><span class="o">.</span><span class="n">obter_funcoes_externas</span><span class="p">()</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">funcoes_externas</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"funcoes_externas_nao_vinculadas"</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">clientes</span><span class="o">.</span><span class="n">possui_contrato_externo_ativo</span><span class="p">(</span><span class="n">login</span><span class="p">,</span> <span class="n">funcoes_externas</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"usuario_nao_encontrado"</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">DadosAutenticacao</span><span class="p">(</span>
+        <span class="n">usuario_id</span><span class="o">=</span><span class="n">id_coresso</span><span class="p">,</span>
+        <span class="n">codigo_rf</span><span class="o">=</span><span class="n">codigo_rf</span><span class="p">,</span>
+        <span class="n">nome</span><span class="o">=</span><span class="n">nome_eol</span> <span class="ow">or</span> <span class="n">conta</span><span class="o">.</span><span class="n">nome</span><span class="p">,</span>
+        <span class="n">senha_padrao</span><span class="o">=</span><span class="n">senha_padrao</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="tratar_conta_inativa">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.tratar_conta_inativa">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tratar_conta_inativa</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">candidato_externo</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Retorna o resultado legado de conta inativa ou recusa o externo.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        candidato_externo: Indica se o login foi classificado como externo.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        DadosAutenticacao da conta interna com ativo=False, UUID zerado</span>
+<span class="sd">        e campos codigo_rf e nome iguais a None.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        AutenticacaoError: Se o candidato for externo, com o motivo</span>
+<span class="sd">            "usuario_nao_encontrado".</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">candidato_externo</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"usuario_nao_encontrado"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">DadosAutenticacao</span><span class="p">(</span>
+        <span class="n">usuario_id</span><span class="o">=</span><span class="n">UUID</span><span class="p">(</span><span class="nb">int</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">codigo_rf</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">nome</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ativo</span><span class="o">=</span><span class="kc">False</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_autenticar_conta_existente</span><span class="p">(</span>
+    <span class="n">provedor</span><span class="p">:</span> <span class="n">ProvedorIdentidade</span><span class="p">,</span>
+    <span class="n">conta</span><span class="p">:</span> <span class="n">UsuarioIdentidadeCompatibilidade</span><span class="p">,</span>
+    <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">candidato_externo</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">usuario_eol</span><span class="p">:</span> <span class="n">clientes</span><span class="o">.</span><span class="n">DadosUsuarioEol</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Aplica as regras de conta existente e valida a credencial."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">conta</span><span class="o">.</span><span class="n">ativo</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">tratar_conta_inativa</span><span class="p">(</span><span class="n">candidato_externo</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">)</span>
+
+    <span class="n">resultado</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">validar_credenciais</span><span class="p">(</span><span class="n">conta</span><span class="p">,</span> <span class="n">senha</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">resultado</span> <span class="o">==</span> <span class="s2">"credencial_rejeitada"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"credenciais_invalidas"</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">consultar_dados_conta</span><span class="p">(</span>
+        <span class="n">provedor</span><span class="p">,</span>
+        <span class="n">conta</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">,</span>
+        <span class="n">candidato_externo</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">,</span>
+        <span class="n">senha_padrao</span><span class="o">=</span><span class="n">_senha_eh_padrao</span><span class="p">(</span><span class="n">login</span><span class="p">,</span> <span class="n">senha</span><span class="p">),</span>
+        <span class="n">usuario_eol</span><span class="o">=</span><span class="n">usuario_eol</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="autenticar">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.services.autenticacao.autenticar">[documentos]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">autenticar</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DadosAutenticacao</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Autentica a conta ou cadastra o servidor no primeiro acesso.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        login: Login validado e normalizado pela entrada da API.</span>
+<span class="sd">        senha: Senha recebida do usuário.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Dados de autenticação ou a situação de uma conta interna inativa.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        AutenticacaoError: Se as credenciais forem inválidas, o usuário não</span>
+<span class="sd">            for encontrado, faltarem funções externas vinculadas ou uma</span>
+<span class="sd">            integração falhar ou exceder o prazo.</span>
+<span class="sd">    """</span>
+    <span class="n">candidato_externo</span> <span class="o">=</span> <span class="n">eh_candidato_externo</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">provedor</span> <span class="o">=</span> <span class="n">obter_provedor_identidade</span><span class="p">()</span>
+        <span class="n">conta</span> <span class="o">=</span> <span class="n">provedor</span><span class="o">.</span><span class="n">buscar_usuario_compatibilidade</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">conta</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_autenticar_conta_existente</span><span class="p">(</span>
+                <span class="n">provedor</span><span class="p">,</span>
+                <span class="n">conta</span><span class="p">,</span>
+                <span class="n">login</span><span class="p">,</span>
+                <span class="n">senha</span><span class="p">,</span>
+                <span class="n">candidato_externo</span><span class="o">=</span><span class="n">candidato_externo</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">candidato_externo</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"usuario_nao_encontrado"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_cadastrar_primeiro_acesso</span><span class="p">(</span><span class="n">provedor</span><span class="p">,</span> <span class="n">login</span><span class="p">,</span> <span class="n">senha</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span>
+        <span class="n">clientes</span><span class="o">.</span><span class="n">TempoLimiteConsultaError</span><span class="p">,</span>
+        <span class="n">TempoLimiteProvedorError</span><span class="p">,</span>
+    <span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"timeout"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span>
+    <span class="k">except</span> <span class="p">(</span>
+        <span class="n">AlteracaoNomeRejeitadaError</span><span class="p">,</span>
+        <span class="n">ProvedorIndisponivelError</span><span class="p">,</span>
+        <span class="n">clientes</span><span class="o">.</span><span class="n">ConsultaServicoError</span><span class="p">,</span>
+    <span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">AutenticacaoError</span><span class="p">(</span><span class="s2">"integracao"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">erro</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

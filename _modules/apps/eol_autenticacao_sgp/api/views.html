@@ -1,0 +1,499 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.eol_autenticacao_sgp.api.views &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.eol_autenticacao_sgp.api.views</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.eol_autenticacao_sgp.api.views</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Views dos endpoints legados de autenticação do SGP."""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.utils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">OpenApiParameter</span><span class="p">,</span>
+    <span class="n">OpenApiResponse</span><span class="p">,</span>
+    <span class="n">OpenApiTypes</span><span class="p">,</span>
+    <span class="n">extend_schema</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework</span><span class="w"> </span><span class="kn">import</span> <span class="n">status</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.permissions</span><span class="w"> </span><span class="kn">import</span> <span class="n">IsAuthenticated</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.renderers</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONRenderer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.response</span><span class="w"> </span><span class="kn">import</span> <span class="n">Response</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.views</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIView</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.api_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutenticacaoApiKey</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.consulta_usuario</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">UsuarioNaoEncontradoError</span><span class="p">,</span>
+    <span class="n">existe_email_em_outro_usuario</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao_sgp.api.serializers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ConsultaPermissoesPerfilRequestSerializer</span><span class="p">,</span>
+    <span class="n">DadosAcessoSGPRequestSerializer</span><span class="p">,</span>
+    <span class="n">DadosAcessoSGPResponseSerializer</span><span class="p">,</span>
+    <span class="n">DadosUsuarioSerializer</span><span class="p">,</span>
+    <span class="n">ErroConsultaUsuariosSerializer</span><span class="p">,</span>
+    <span class="n">ValidarEmailExistenteRequestSerializer</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao_sgp.services</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ConsultaPermissoesPerfilError</span><span class="p">,</span>
+    <span class="n">DadosAcessoSGPError</span><span class="p">,</span>
+    <span class="n">ServicoDadosAcessoSGP</span><span class="p">,</span>
+    <span class="n">ServicoDadosUsuario</span><span class="p">,</span>
+    <span class="n">ServicoPermissoesPerfil</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConsultaUsuariosIndisponivelError</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="n">_ERRO_SQL</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"Houve um problema na conexão com o banco do EOL. "</span>
+    <span class="s2">"Por favor, contate a SME."</span>
+<span class="p">)</span>
+
+<span class="n">_ERRO_GERAL</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"Houve um comportamento inesperado do sistema. "</span>
+    <span class="s2">"Por favor, contate a SME."</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="PermissoesPerfilView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">PermissoesPerfilView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Disponibiliza os códigos de permissão de um perfil SGP."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="PermissoesPerfilView.get">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.PermissoesPerfilView.get">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"Autenticação SGP"</span><span class="p">],</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Consultar permissões de um perfil"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"Retorna os códigos de permissão associados ao perfil."</span><span class="p">,</span>
+        <span class="n">parameters</span><span class="o">=</span><span class="p">[</span><span class="n">OpenApiParameter</span><span class="p">(</span><span class="s2">"perfil"</span><span class="p">,</span> <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">UUID</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">)],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"array"</span><span class="p">,</span> <span class="s2">"items"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"integer"</span><span class="p">}},</span>
+            <span class="mi">204</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Perfil sem permissões."</span><span class="p">),</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Perfil inválido."</span><span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"API Key ausente ou inválida."</span><span class="p">),</span>
+            <span class="mi">502</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Falha na consulta de permissões."</span>
+            <span class="p">),</span>
+            <span class="mi">504</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Tempo de espera excedido."</span><span class="p">),</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">perfil</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Valida o perfil e consulta seus códigos de permissão.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição HTTP recebida.</span>
+<span class="sd">            perfil: GUID original do perfil no legado.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Lista de inteiros, 204 quando vazia ou erro da consulta.</span>
+<span class="sd">        """</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">ConsultaPermissoesPerfilRequestSerializer</span><span class="p">(</span>
+            <span class="n">data</span><span class="o">=</span><span class="p">{</span><span class="s2">"perfil"</span><span class="p">:</span> <span class="n">perfil</span><span class="p">}</span>
+        <span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">permissoes</span> <span class="o">=</span> <span class="n">ServicoPermissoesPerfil</span><span class="p">()</span><span class="o">.</span><span class="n">carregar</span><span class="p">(</span>
+                <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"perfil"</span><span class="p">]</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">ConsultaPermissoesPerfilError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">erro</span><span class="p">)},</span> <span class="n">status</span><span class="o">=</span><span class="n">erro</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">permissoes</span><span class="p">)</span> <span class="k">if</span> <span class="n">permissoes</span> <span class="k">else</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">204</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="DadosUsuarioView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">DadosUsuarioView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Disponibiliza a consulta de dados cadastrais do usuário."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="DadosUsuarioView.get">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.DadosUsuarioView.get">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Consulta os dados cadastrais de um usuário"</span><span class="p">,</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">DadosUsuarioSerializer</span><span class="p">,</span>
+            <span class="mi">204</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Dados do usuário não encontrados."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Falha na consulta dos dados."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"API Key ausente ou inválida."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"Autenticação SGP"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta os dados cadastrais do usuário pelo login.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição HTTP recebida.</span>
+<span class="sd">            login: Login do usuário.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resposta HTTP com os dados ou o status correspondente.</span>
+<span class="sd">        """</span>
+        <span class="n">servico</span> <span class="o">=</span> <span class="n">ServicoDadosUsuario</span><span class="p">()</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">dados</span> <span class="o">=</span> <span class="n">servico</span><span class="o">.</span><span class="n">carregar</span><span class="p">(</span><span class="n">login</span><span class="p">)</span>
+
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Falha ao consultar os dados do usuário."</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">_ERRO_GERAL</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">dados</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">204</span><span class="p">)</span>
+
+        <span class="n">serializer</span> <span class="o">=</span> <span class="n">DadosUsuarioSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">serializer</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ValidarEmailExistenteView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ValidarEmailExistenteView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Consulta se o e-mail pertence a outra conta no realm de identidade."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="ValidarEmailExistenteView.get">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.ValidarEmailExistenteView.get">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">operation_id</span><span class="o">=</span><span class="s2">"sgp_validar_email_existente"</span><span class="p">,</span>
+        <span class="n">parameters</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"login"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">PATH</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"RF ou CPF da conta."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"email"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">EMAIL</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">PATH</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"E-mail completo"</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">BOOL</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"True apenas quando outra conta possuir o e-mail."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Parâmetros inválidos, com erros por campo."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"API Key do gateway ausente ou inválida."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">404</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">ErroConsultaUsuariosSerializer</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Login não encontrado no Keycloak."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">502</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="n">ErroConsultaUsuariosSerializer</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Provedor de identidade indisponível."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"Autenticação SGP"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Valida a entrada e converte o resultado do serviço para HTTP.</span>
+
+<span class="sd">        Reimplementa a rota</span>
+<span class="sd">        `GET /api/AutenticacaoSgp/{login}/validarEmailExistente/{email}/`</span>
+<span class="sd">        do legado.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição HTTP do DRF.</span>
+<span class="sd">            login: RF ou CPF do usuário que deve ser excluído da busca.</span>
+<span class="sd">            email: E-mail completo a consultar.</span>
+<span class="sd">        Returns:</span>
+<span class="sd">            Response: True se outra conta possuir o e-mail;</span>
+<span class="sd">        """</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">ValidarEmailExistenteRequestSerializer</span><span class="p">(</span>
+            <span class="n">data</span><span class="o">=</span><span class="p">{</span><span class="s2">"login"</span><span class="p">:</span> <span class="n">login</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">email</span><span class="p">}</span>
+        <span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">email_existe</span> <span class="o">=</span> <span class="n">existe_email_em_outro_usuario</span><span class="p">(</span>
+                <span class="n">login</span><span class="o">=</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"login"</span><span class="p">],</span>
+                <span class="n">email</span><span class="o">=</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"email"</span><span class="p">],</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">UsuarioNaoEncontradoError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)},</span> <span class="n">status</span><span class="o">=</span><span class="mi">404</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">ConsultaUsuariosIndisponivelError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)},</span> <span class="n">status</span><span class="o">=</span><span class="mi">502</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">email_existe</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_obter_parametro_query</span><span class="p">(</span>
+    <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span>
+    <span class="n">nome</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Obtém o primeiro valor de um parâmetro de consulta.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        request: Requisição HTTP recebida.</span>
+<span class="sd">        nome: Nome do parâmetro de consulta.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Primeiro valor encontrado ou None quando ausente.</span>
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">chave</span><span class="p">,</span> <span class="n">valores</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">lists</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">chave</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="o">==</span> <span class="n">nome</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="ow">and</span> <span class="n">valores</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">valores</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="DadosAcessoSGPView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">DadosAcessoSGPView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Disponibiliza os dados de acesso no contrato legado do SGP."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+    <span class="n">renderer_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">JSONRenderer</span><span class="p">]</span>
+
+<div class="viewcode-block" id="DadosAcessoSGPView.get">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao_sgp.api.views.DadosAcessoSGPView.get">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"Autenticação SGP"</span><span class="p">],</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Consultar dados de acesso do SGP"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Consulta a identidade, os dados administrativos e as "</span>
+            <span class="s2">"concessões do perfil para emitir o JWT legado do SGP."</span>
+        <span class="p">),</span>
+        <span class="n">request</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">parameters</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"login"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">PATH</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"RF ou CPF."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"perfil"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">UUID</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">PATH</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"GUID original do perfil no legado."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"loginAdm"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">QUERY</span><span class="p">,</span>
+                <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Login do administrador de suporte."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"nomeAdm"</span><span class="p">,</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">,</span>
+                <span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">QUERY</span><span class="p">,</span>
+                <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Nome do administrador de suporte."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">DadosAcessoSGPResponseSerializer</span><span class="p">,</span>
+            <span class="mi">204</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Nenhum dado de acesso retornado."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="p">(</span><span class="mi">400</span><span class="p">,</span> <span class="s2">"application/json"</span><span class="p">):</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">response</span><span class="o">=</span><span class="p">{</span>
+                    <span class="s2">"oneOf"</span><span class="p">:</span> <span class="p">[</span>
+                        <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">},</span>
+                        <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"object"</span><span class="p">},</span>
+                    <span class="p">]</span>
+                <span class="p">},</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Parâmetros inválidos ou falha na consulta."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"API Key ausente ou inválida."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span>
+        <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">perfil</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta os dados de acesso do usuário para o perfil informado.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição HTTP recebida pelo gateway.</span>
+<span class="sd">            login: Login da conta informado na rota.</span>
+<span class="sd">            perfil: UUID do perfil informado na rota.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            HTTP 200 com token, expiração e permissões, HTTP 204</span>
+<span class="sd">            quando não houver retorno do serviço ou HTTP 400</span>
+<span class="sd">            quando ocorrer uma falha na autorização.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValidationError: Se os parâmetros da consulta forem inválidos.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">login</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+                <span class="s2">"Login obrigatório"</span><span class="p">,</span>
+                <span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">,</span>
+            <span class="p">)</span>
+
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">DadosAcessoSGPRequestSerializer</span><span class="p">(</span>
+            <span class="n">data</span><span class="o">=</span><span class="p">{</span>
+                <span class="s2">"login"</span><span class="p">:</span> <span class="n">login</span><span class="p">,</span>
+                <span class="s2">"perfil"</span><span class="p">:</span> <span class="n">perfil</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span>
+                <span class="s2">"loginAdm"</span><span class="p">:</span> <span class="n">_obter_parametro_query</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s2">"loginAdm"</span><span class="p">),</span>
+                <span class="s2">"nomeAdm"</span><span class="p">:</span> <span class="n">_obter_parametro_query</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s2">"nomeAdm"</span><span class="p">),</span>
+            <span class="p">}</span>
+        <span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">dados</span> <span class="o">=</span> <span class="n">ServicoDadosAcessoSGP</span><span class="p">()</span><span class="o">.</span><span class="n">carregar</span><span class="p">(</span><span class="o">**</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">dados</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_204_NO_CONTENT</span><span class="p">)</span>
+
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">DadosAcessoSGPResponseSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+
+        <span class="k">except</span> <span class="n">DadosAcessoSGPError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="s2">"Falha na autorização do SGP (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span>
+                <span class="nb">str</span><span class="p">(</span><span class="n">erro</span><span class="p">),</span>
+            <span class="p">)</span>
+
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                <span class="s2">"Falha técnica inesperada na autorização do SGP (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span>
+                <span class="nb">type</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
+            <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+            <span class="n">_ERRO_GERAL</span><span class="p">,</span>
+            <span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">,</span>
+        <span class="p">)</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

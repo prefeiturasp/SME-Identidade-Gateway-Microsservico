@@ -1,0 +1,631 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="pt-BR" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>apps.eol_autenticacao.api.views &mdash; SME-Identidade-Gateway-Microsservico</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c0c8e3fa"></script>
+      <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../../../../_static/translations.js?v=71a39b36"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Índice" href="../../../../genindex.html" />
+    <link rel="search" title="Buscar" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            SME-Identidade-Gateway-Microsservico
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Pesquisar documentos" aria-label="Pesquisar documentos" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Menu de navegação">
+              <p class="caption" role="heading"><span class="caption-text">Conteúdo</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao.html">Autenticação e Níveis de Acesso</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../autenticacao_keycloak.html">Autenticação no Keycloak</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../gestao_usuario.html">Gestão de Usuário</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao.html">EOL Autenticação</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sgp.html">EOL Autenticação SGP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../eol_autenticacao_sondagem.html">EOL Autenticação Sondagem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api.html">Referência de código</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Menu de navegação móvel" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">SME-Identidade-Gateway-Microsservico</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Navegação da página">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Código do módulo</a></li>
+      <li class="breadcrumb-item active">apps.eol_autenticacao.api.views</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Código-fonte para apps.eol_autenticacao.api.views</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Views dos endpoints legados de autenticação."""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenApiTypes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.utils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">OpenApiParameter</span><span class="p">,</span>
+    <span class="n">OpenApiResponse</span><span class="p">,</span>
+    <span class="n">extend_schema</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework</span><span class="w"> </span><span class="kn">import</span> <span class="n">serializers</span><span class="p">,</span> <span class="n">status</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.parsers</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormParser</span><span class="p">,</span> <span class="n">JSONParser</span><span class="p">,</span> <span class="n">MultiPartParser</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.permissions</span><span class="w"> </span><span class="kn">import</span> <span class="n">IsAuthenticated</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.response</span><span class="w"> </span><span class="kn">import</span> <span class="n">Response</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.views</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIView</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.api_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutenticacaoApiKey</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.api.serializers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AutenticacaoExternaRequestSerializer</span><span class="p">,</span>
+    <span class="n">AutenticarRequestSerializer</span><span class="p">,</span>
+    <span class="n">AutenticarResponseSerializer</span><span class="p">,</span>
+    <span class="n">RetornoUsuarioExternoSerializer</span><span class="p">,</span>
+    <span class="n">TextoSemValorInicial</span><span class="p">,</span>
+    <span class="n">ValidarContaRequestSerializer</span><span class="p">,</span>
+    <span class="n">ValidarContaResponseSerializer</span><span class="p">,</span>
+    <span class="n">ValidarLoginRequestSerializer</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services</span><span class="w"> </span><span class="kn">import</span> <span class="n">autenticacao</span><span class="p">,</span> <span class="n">autenticacao_sem_senha</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.autenticacao</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">AutenticacaoError</span><span class="p">,</span>
+    <span class="n">DadosAutenticacao</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.autenticao_externa</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">CodigoSistemaInvalidoError</span><span class="p">,</span>
+    <span class="n">CredenciaisExternasInvalidasError</span><span class="p">,</span>
+    <span class="n">ServicoAutenticacaoExterna</span><span class="p">,</span>
+    <span class="n">UsuarioExternoNaoEncontradoError</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.consulta_usuario</span><span class="w"> </span><span class="kn">import</span> <span class="n">validar_conta</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.recuperacao_senha</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">RecuperacaoSenhaError</span><span class="p">,</span>
+    <span class="n">alterar</span><span class="p">,</span>
+    <span class="n">normalizar_uuid</span><span class="p">,</span>
+    <span class="n">solicitar</span><span class="p">,</span>
+    <span class="n">validar</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProvedorIndisponivelError</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="n">_ERRO_GERAL</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"Houve um comportamento inesperado do sistema. "</span>
+    <span class="s2">"Por favor, contate a SME."</span>
+<span class="p">)</span>
+<span class="n">_RECUSAS_AUTENTICACAO</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"credenciais_invalidas"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="n">status</span><span class="o">.</span><span class="n">HTTP_401_UNAUTHORIZED</span><span class="p">,</span>
+        <span class="s2">"Usuário ou senha incorretos."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"usuario_nao_encontrado"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="n">status</span><span class="o">.</span><span class="n">HTTP_401_UNAUTHORIZED</span><span class="p">,</span>
+        <span class="s2">"Usuário não encontrado."</span><span class="p">,</span>
+    <span class="p">),</span>
+    <span class="s2">"funcoes_externas_nao_vinculadas"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">,</span>
+        <span class="s2">"Nenhuma função externa foi vinculada."</span><span class="p">,</span>
+    <span class="p">),</span>
+<span class="p">}</span>
+
+
+<div class="viewcode-block" id="ValidarContaView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.ValidarContaView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ValidarContaView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Confirma a identidade da conta para os serviços internos."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="ValidarContaView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.ValidarContaView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Confirmar conta ativa no provedor de identidade"</span><span class="p">,</span>
+        <span class="n">request</span><span class="o">=</span><span class="n">ValidarContaRequestSerializer</span><span class="p">,</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">ValidarContaResponseSerializer</span><span class="p">,</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Dados da conta inválidos."</span><span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"API key ausente ou inválida."</span><span class="p">),</span>
+            <span class="mi">503</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Provedor indisponível."</span><span class="p">),</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Consulta o provedor sem acionar a emissão de tokens.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição com o identificador da conta e o login.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            HTTP 200 com o campo booleano ``valida``, ou HTTP 503 quando</span>
+<span class="sd">            o provedor de identidade está indisponível.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValidationError: Se os campos da requisição forem inválidos.</span>
+<span class="sd">        """</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">ValidarContaRequestSerializer</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">valida</span> <span class="o">=</span> <span class="n">validar_conta</span><span class="p">(</span><span class="o">**</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">ProvedorIndisponivelError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_503_SERVICE_UNAVAILABLE</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"valida"</span><span class="p">:</span> <span class="n">valida</span><span class="p">})</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="AlterarSenhaSerializer">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AlterarSenhaSerializer">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AlterarSenhaSerializer</span><span class="p">(</span><span class="n">serializers</span><span class="o">.</span><span class="n">Serializer</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Campos de formulário e mensagens exigidos pelo contrato legado."""</span>
+
+    <span class="n">Token</span> <span class="o">=</span> <span class="n">TextoSemValorInicial</span><span class="p">(</span>
+        <span class="n">help_text</span><span class="o">=</span><span class="s2">"Código de recuperação recebido no link enviado por e-mail."</span><span class="p">,</span>
+        <span class="n">trim_whitespace</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">error_messages</span><span class="o">=</span><span class="p">{</span>
+            <span class="s2">"required"</span><span class="p">:</span> <span class="p">(</span>
+                <span class="s2">"É necessario informar o token de recuperação de senha"</span>
+            <span class="p">),</span>
+            <span class="s2">"blank"</span><span class="p">:</span> <span class="s2">"É necessario informar o token de recuperação de senha"</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+    <span class="n">Senha</span> <span class="o">=</span> <span class="n">TextoSemValorInicial</span><span class="p">(</span>
+        <span class="n">help_text</span><span class="o">=</span><span class="s2">"Nova senha, com 8 a 12 caracteres, sem espaços."</span><span class="p">,</span>
+        <span class="n">trim_whitespace</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">write_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">error_messages</span><span class="o">=</span><span class="p">{</span>
+            <span class="s2">"required"</span><span class="p">:</span> <span class="s2">"É necessario informar a nova senha"</span><span class="p">,</span>
+            <span class="s2">"blank"</span><span class="p">:</span> <span class="s2">"É necessario informar a nova senha"</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="JSONLegadoParser">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.JSONLegadoParser">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">JSONLegadoParser</span><span class="p">(</span><span class="n">JSONParser</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Aceita o media type usado pelo cliente .NET do Novo SGP."""</span>
+
+    <span class="n">media_type</span> <span class="o">=</span> <span class="s2">"application/json-patch+json"</span></div>
+
+
+
+<div class="viewcode-block" id="RecuperacaoBaseView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RecuperacaoBaseView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Converte erros de negócio em strings JSON como a API legada."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+    <span class="n">parser_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">JSONParser</span><span class="p">,</span> <span class="n">JSONLegadoParser</span><span class="p">]</span>
+
+<div class="viewcode-block" id="RecuperacaoBaseView.handle_exception">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.RecuperacaoBaseView.handle_exception">[documentos]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">handle_exception</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Adapta os erros da integração para o contrato público.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            exc: Exceção levantada durante o processamento da requisição.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resposta com o status e a mensagem do adaptador do MS-Token,</span>
+<span class="sd">            ou a resposta produzida pelo tratamento padrão do DRF.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">exc</span><span class="p">,</span> <span class="n">RecuperacaoSenhaError</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="n">exc</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">handle_exception</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="RecuperarSenhaView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.RecuperarSenhaView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RecuperarSenhaView</span><span class="p">(</span><span class="n">RecuperacaoBaseView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Solicita recuperação pelo login (string JSON) e código do sistema."""</span>
+
+<div class="viewcode-block" id="RecuperarSenhaView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.RecuperarSenhaView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Solicitar recuperação de senha"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Envia ao e-mail cadastrado um link para redefinir a senha. O "</span>
+            <span class="s2">"link vale por 6 horas e substitui a solicitação anterior. "</span>
+            <span class="s2">"Retorna o e-mail de destino."</span>
+        <span class="p">),</span>
+        <span class="n">request</span><span class="o">=</span><span class="p">{</span><span class="s2">"application/json"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">,</span> <span class="s2">"example"</span><span class="p">:</span> <span class="s2">""</span><span class="p">}},</span>
+        <span class="n">parameters</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="s2">"sistema"</span><span class="p">,</span>
+                <span class="nb">int</span><span class="p">,</span>
+                <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+                    <span class="s2">"Código do sistema para o qual deseja recuperar a senha."</span>
+                <span class="p">),</span>
+            <span class="p">)</span>
+        <span class="p">],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span><span class="mi">200</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">}},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Solicita a recuperação e retorna o e-mail informado pelo MS-Token.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição com o login como string JSON e o código</span>
+<span class="sd">                do sistema na query string.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            E-mail de destino como string JSON, ou erro 400 quando o</span>
+<span class="sd">            formato do login ou do código do sistema for inválido.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="s2">"É necessario informar o login"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">sistema</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">query_params</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sistema"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="s2">"O sistema informado é inválido"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">solicitar</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">sistema</span><span class="p">))</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="ValidarTokenView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.ValidarTokenView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ValidarTokenView</span><span class="p">(</span><span class="n">RecuperacaoBaseView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Consulta o UUID sem consumi-lo, retornando um booleano JSON."""</span>
+
+<div class="viewcode-block" id="ValidarTokenView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.ValidarTokenView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Verificar código de recuperação de senha"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Informa se o código de recuperação ainda pode ser usado. Retorna "</span>
+            <span class="s2">"`false` para código inexistente, expirado ou já utilizado. A "</span>
+            <span class="s2">"consulta não consome o código."</span>
+        <span class="p">),</span>
+        <span class="n">request</span><span class="o">=</span><span class="p">{</span>
+            <span class="s2">"application/json"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">,</span>
+                <span class="s2">"format"</span><span class="p">:</span> <span class="s2">"uuid"</span><span class="p">,</span>
+                <span class="s2">"example"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
+            <span class="p">}</span>
+        <span class="p">},</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span><span class="mi">200</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"boolean"</span><span class="p">}},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Verifica o formato do UUID e consulta sua validade no MS-Token.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição com o UUID como string JSON.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Booleano JSON informado pelo MS-Token, ou erro 400 quando o</span>
+<span class="sd">            corpo não contiver um UUID em formato válido.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">normalizar_uuid</span><span class="p">(</span>
+            <span class="n">request</span><span class="o">.</span><span class="n">data</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="s2">"O token informado é inválido"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">validar</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">))</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="AlterarSenhaView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AlterarSenhaView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AlterarSenhaView</span><span class="p">(</span><span class="n">RecuperacaoBaseView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Altera a senha apenas com token válido recebido via formulário."""</span>
+
+    <span class="n">parser_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">MultiPartParser</span><span class="p">,</span> <span class="n">FormParser</span><span class="p">]</span>
+
+<div class="viewcode-block" id="AlterarSenhaView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AlterarSenhaView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Definir nova senha com código de recuperação"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Define a nova senha e invalida o código de recuperação após a "</span>
+            <span class="s2">"troca. A senha deve ter de 8 a 12 caracteres, sem espaços, com "</span>
+            <span class="s2">"letras maiúsculas, minúsculas e um número ou caractere especial. "</span>
+            <span class="s2">"Senhas padrão e as últimas cinco senhas não são aceitas. Retorna "</span>
+            <span class="s2">"o login do usuário."</span>
+        <span class="p">),</span>
+        <span class="n">request</span><span class="o">=</span><span class="n">AlterarSenhaSerializer</span><span class="p">,</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span><span class="mi">200</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">},</span> <span class="mi">401</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">}},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Encaminha o formulário legado para a troca de senha no MS-Token.</span>
+
+<span class="sd">        Os nomes dos campos são lidos sem diferenciar maiúsculas de</span>
+<span class="sd">        minúsculas, preservando o binding do contrato ASP.NET.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição de formulário com os campos Token e Senha.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Login como string JSON após a troca, ou erro 400 quando o</span>
+<span class="sd">            corpo não tiver formato de formulário.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            rest_framework.exceptions.ValidationError: Se Token ou Senha</span>
+<span class="sd">                estiverem ausentes ou vazios.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="s2">"Formato de solicitação inválido."</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+        <span class="n">dados</span> <span class="o">=</span> <span class="p">{</span><span class="n">chave</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span> <span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">chave</span><span class="p">]</span> <span class="k">for</span> <span class="n">chave</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">}</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">AlterarSenhaSerializer</span><span class="p">(</span>
+            <span class="n">data</span><span class="o">=</span><span class="p">{</span>
+                <span class="n">chave</span><span class="p">:</span> <span class="n">dados</span><span class="p">[</span><span class="n">chave</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
+                <span class="k">for</span> <span class="n">chave</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Token"</span><span class="p">,</span> <span class="s2">"Senha"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">chave</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">dados</span>
+            <span class="p">}</span>
+        <span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">login</span> <span class="o">=</span> <span class="n">alterar</span><span class="p">(</span>
+            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"Token"</span><span class="p">],</span>
+            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"Senha"</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">login</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="AutenticacaoExternaView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutenticacaoExternaView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Autentica usuários externos e devolve o contrato da API legada."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="AutenticacaoExternaView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoExternaView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Autentica usuário externo no Keycloak"</span><span class="p">,</span>
+        <span class="n">request</span><span class="o">=</span><span class="n">AutenticacaoExternaRequestSerializer</span><span class="p">,</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">RetornoUsuarioExternoSerializer</span><span class="p">,</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">),</span>
+            <span class="mi">601</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">response</span><span class="o">=</span><span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">STR</span><span class="p">),</span>
+        <span class="p">},</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Autentica o usuário e devolve os dez campos do DTO legado.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição com usuário, senha e código do sistema.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Resposta com os dados do usuário em caso de sucesso, ou</span>
+<span class="sd">            mensagem de erro no formato esperado pelo Legado.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValidationError: Se os dados de entrada forem inválidos.</span>
+<span class="sd">        """</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">AutenticacaoExternaRequestSerializer</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">dados</span> <span class="o">=</span> <span class="n">ServicoAutenticacaoExterna</span><span class="p">()</span><span class="o">.</span><span class="n">autenticar</span><span class="p">(</span>
+                <span class="n">usuario</span><span class="o">=</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"usuario"</span><span class="p">],</span>
+                <span class="n">senha</span><span class="o">=</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"senha"</span><span class="p">],</span>
+                <span class="n">codigo_sistema</span><span class="o">=</span><span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"codigoSistema"</span><span class="p">],</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="n">CodigoSistemaInvalidoError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">resposta</span> <span class="o">=</span> <span class="n">Response</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+            <span class="n">resposta</span><span class="o">.</span><span class="n">status_code</span> <span class="o">=</span> <span class="mi">601</span>
+            <span class="k">return</span> <span class="n">resposta</span>
+        <span class="k">except</span> <span class="p">(</span>
+            <span class="n">UsuarioExternoNaoEncontradoError</span><span class="p">,</span>
+            <span class="n">CredenciaisExternasInvalidasError</span><span class="p">,</span>
+        <span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">401</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Falha na autenticação externa do EOL."</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">_ERRO_GERAL</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
+
+        <span class="n">serializer</span> <span class="o">=</span> <span class="n">RetornoUsuarioExternoSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">serializer</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="n">_RESPOSTAS_AUTENTICACAO</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="mi">200</span><span class="p">:</span> <span class="n">AutenticarResponseSerializer</span><span class="p">,</span>
+    <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"oneOf"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"object"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">}]},</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Entrada inválida (objeto de validação ou detail). Ausência de "</span>
+            <span class="s2">"funções externas vinculadas ou falha técnica, inclusive timeout "</span>
+            <span class="s2">"(mensagem em string JSON)."</span>
+        <span class="p">),</span>
+    <span class="p">),</span>
+    <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="s2">"oneOf"</span><span class="p">:</span> <span class="p">[</span>
+                <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">},</span>
+                <span class="p">{</span>
+                    <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"object"</span><span class="p">,</span>
+                    <span class="s2">"properties"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"detail"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">}},</span>
+                    <span class="s2">"required"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"detail"</span><span class="p">],</span>
+                <span class="p">},</span>
+            <span class="p">]</span>
+        <span class="p">},</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"API Key ausente ou inválida (detail). Credenciais rejeitadas, "</span>
+            <span class="s2">"conta ausente ou conta externa inelegível (string JSON)."</span>
+        <span class="p">),</span>
+    <span class="p">),</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_responder_autenticacao</span><span class="p">(</span>
+    <span class="n">autenticar</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">DadosAutenticacao</span><span class="p">],</span> <span class="o">*</span><span class="n">argumentos</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Aplica o contrato de resposta do EOL aos dois fluxos."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">dados</span> <span class="o">=</span> <span class="n">autenticar</span><span class="p">(</span><span class="o">*</span><span class="n">argumentos</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">AutenticarResponseSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">AutenticacaoError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="n">status_http</span><span class="p">,</span> <span class="n">mensagem</span> <span class="o">=</span> <span class="n">_RECUSAS_AUTENTICACAO</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
+            <span class="n">erro</span><span class="o">.</span><span class="n">motivo</span><span class="p">,</span> <span class="p">(</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">,</span> <span class="n">_ERRO_GERAL</span><span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">mensagem</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">status_http</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"Falha inesperada na autenticação EOL (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">_ERRO_GERAL</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="AutenticacaoSemSenhaView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutenticacaoSemSenhaView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Disponibiliza os dados da conta elegível à autenticação sem senha."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+
+<div class="viewcode-block" id="AutenticacaoSemSenhaView.get">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoSemSenhaView.get">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Consultar dados para autenticação sem senha"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Retorna os dados da conta elegível e atualiza seu nome cadastral "</span>
+            <span class="s2">"quando o EOL tem um nome diferente. O status é 0 para conta "</span>
+            <span class="s2">"elegível e 4 para conta interna desabilitada."</span>
+        <span class="p">),</span>
+        <span class="n">parameters</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">OpenApiParameter</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="s2">"login"</span><span class="p">,</span>
+                <span class="nb">type</span><span class="o">=</span><span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"string"</span><span class="p">,</span> <span class="s2">"maxLength"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
+                <span class="n">location</span><span class="o">=</span><span class="n">OpenApiParameter</span><span class="o">.</span><span class="n">PATH</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Login cadastrado no Keycloak (RF ou CPF)."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="n">_RESPOSTAS_AUTENTICACAO</span><span class="p">,</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Valida o login da rota e retorna o resultado da consulta."""</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">ValidarLoginRequestSerializer</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="p">{</span><span class="s2">"login"</span><span class="p">:</span> <span class="n">login</span><span class="p">})</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_responder_autenticacao</span><span class="p">(</span>
+            <span class="n">autenticacao_sem_senha</span><span class="o">.</span><span class="n">autenticar</span><span class="p">,</span> <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"login"</span><span class="p">]</span>
+        <span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="AutenticacaoView">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoView">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AutenticacaoView</span><span class="p">(</span><span class="n">APIView</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Valida credenciais e consulta ou provisiona a conta EOL."""</span>
+
+    <span class="n">authentication_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">AutenticacaoApiKey</span><span class="p">]</span>
+    <span class="n">permission_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">IsAuthenticated</span><span class="p">]</span>
+    <span class="n">parser_classes</span> <span class="o">=</span> <span class="p">[</span><span class="n">JSONParser</span><span class="p">,</span> <span class="n">JSONLegadoParser</span><span class="p">]</span>
+
+<div class="viewcode-block" id="AutenticacaoView.post">
+<a class="viewcode-back" href="../../../../api.html#apps.eol_autenticacao.api.views.AutenticacaoView.post">[documentos]</a>
+    <span class="nd">@extend_schema</span><span class="p">(</span>
+        <span class="n">summary</span><span class="o">=</span><span class="s2">"Autenticar usuário EOL"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Valida a senha, retorna os dados da conta elegível e atualiza "</span>
+            <span class="s2">"seu nome cadastral. No primeiro acesso, cadastra servidores "</span>
+            <span class="s2">"confirmados no EOL mediante validação da senha inicial."</span>
+        <span class="p">),</span>
+        <span class="n">request</span><span class="o">=</span><span class="n">AutenticarRequestSerializer</span><span class="p">,</span>
+        <span class="n">responses</span><span class="o">=</span><span class="n">_RESPOSTAS_AUTENTICACAO</span><span class="p">,</span>
+        <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"EOL Autenticação"</span><span class="p">],</span>
+    <span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Valida o corpo da requisição e apresenta o resultado para o SGP.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            request: Requisição com as credenciais da conta.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Dados de autenticação ou a resposta de erro do contrato legado.</span>
+<span class="sd">        """</span>
+        <span class="n">entrada</span> <span class="o">=</span> <span class="n">AutenticarRequestSerializer</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+        <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_responder_autenticacao</span><span class="p">(</span>
+            <span class="n">autenticacao</span><span class="o">.</span><span class="n">autenticar</span><span class="p">,</span>
+            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"login"</span><span class="p">],</span>
+            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"senha"</span><span class="p">],</span>
+        <span class="p">)</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Direitos autorais .</p>
+  </div>
+
+  Compilado com <a href="https://www.sphinx-doc.org/">Sphinx</a> usando um
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">tema</a>
+    fornecido por <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

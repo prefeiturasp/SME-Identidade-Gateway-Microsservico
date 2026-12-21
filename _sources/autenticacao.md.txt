@@ -1,5 +1,9 @@
 # Autenticação e Níveis de Acesso
 
+Esta página descreve os contratos próprios de autenticação e acesso do
+Gateway. A recuperação de senha com o contrato legado está documentada
+em [EOL Autenticação](eol_autenticacao.md).
+
 Definido em `apps/autenticacao/`. Todas as rotas exigem `AutenticacaoApiKey`
 (header configurável, comparado a `settings.API_KEY` — mesmo padrão usado no
 SME-Identidade-ETL).
@@ -20,16 +24,8 @@ a mesma estratégia do comando `validar_login` do SME-Identidade-ETL: tenta
 username exato, depois os atributos customizados `rf` e `cpf`, e por
 último e-mail (se o valor contiver `@`).
 
-`POST /login/` resolve a conta e autentica a senha via
-`KeycloakOpenID.token()` (grant type `password`) — não é mock, é login
-real contra o Keycloak. Numa única resposta, também solicita ao
-SME-Identidade-Token-Microsservico a geração do **token enriquecido**,
-não sendo necessária uma segunda chamada para obtê-lo. `perfis` e
-`permissoes` fazem parte das claims do
-`token_enriquecido`; para obtê-los sem decodificar o JWT, usar
-`GET /usuarios/{login}/perfis/` ou
-`GET /usuarios/{login}/perfis/{perfil}/acesso/`, que retorna as
-permissões do perfil juntamente com o token.
+`POST /login/` autentica o usuário no Keycloak e retorna os dados da
+conta e os tokens OIDC.
 
 ```json
 // POST /login/
@@ -57,29 +53,15 @@ permissões do perfil juntamente com o token.
   },
   "access_token": "eyJhbGci...",
   "refresh_token": "eyJhbGci...",
-  "expires_in": 300,
-  "token_enriquecido": "eyJhbGci...",
-  "data_expiracao_token_enriquecido": "2026-07-20T10:14:34-03:00"
+  "expires_in": 300
 }
 ```
 
 `roles` vem no formato bruto do Keycloak (`realm_access`/`resource_access`),
-extraído direto dos claims do access token — sem filtragem ou renomeação.
-Depende dos protocol mappers configurados no client de login
-(`KEYCLOAK_LOGIN_CLIENT_ID`); `admin-cli` não os inclui, `auto-servico-qa`
-sim.
-
-`token_enriquecido` **não é** o `access_token` OIDC do Keycloak — é um JWT
-emitido pelo SME-Identidade-Token-Microsservico, com as claims de
-perfis/permissões já embutidas para o cliente consumir sem precisar de
-outra chamada. O token enriquecido carrega o contexto de autorização do
-usuário e é obtido pelo Gateway junto ao
-SME-Identidade-Token-Microsservico durante o fluxo de autenticação.
-
-Se o usuário não tiver projeção no SME-Identidade-Token-Microsservico
-(ou o serviço estiver fora do ar), o login **não falha** —
-`token_enriquecido` e sua data de expiração não são retornados na
-resposta.
+extraído diretamente das claims do access token, sem filtragem ou renomeação.
+Os identificadores de sistemas e os nomes de roles do exemplo são
+ilustrativos. Os protocol mappers do client OIDC estão descritos em
+[Autenticação no Keycloak](autenticacao_keycloak.md).
 
 `GET /usuarios/{login}/dados/` retorna o mesmo formato, **sem** `roles` e
 sem os tokens (mesma resolução de `login`, sem autenticar senha). Montar
@@ -153,14 +135,7 @@ Se o token já estiver inválido ou expirado, a resposta continua `200` — o re
 | `GET` | `/usuarios/{login}/sistemas/` | Sistemas distintos que o usuário acessa |
 | `GET` | `/usuarios/{login}/perfis/{perfil}/acesso/` | Token enriquecido + permissões do perfil |
 
-Consulta avulsa — útil para recarregar perfis/permissões sem logar de
-novo. `POST /login/` já traz tudo isso numa única resposta (ver seção
-acima); estas rotas não são o único caminho para obter o token
-enriquecido.
-
-Ambas resolvem a conta do usuário no Keycloak (via
-`keycloak_admin.obter_dados_usuario`, mesma normalização usada em
-`GET /usuarios/{login}/dados/`).
+Essas rotas resolvem a conta do usuário no Keycloak.
 
 `GET /usuarios/{login}/perfis/` consulta os perfis de acesso do usuário
 no SME-Identidade-Token-Microsservico. Já
@@ -284,12 +259,6 @@ ar.
 |---|---|---|
 | `API_KEY` | — | Chave exigida dos clientes que chamam o Gateway |
 | `API_KEY_HEADER` | `X-API-Key` | Header onde a chave é enviada |
-| `KEYCLOAK_URL_SERVIDOR` | `https://localhost:8080/` | URL do Keycloak |
-| `KEYCLOAK_REALM` | `COTIC` | Realm de destino |
-| `KEYCLOAK_USUARIO_ADMIN` / `KEYCLOAK_SENHA_ADMIN` | `admin` / `admin` | Credenciais do `KeycloakAdmin` |
-| `KEYCLOAK_VERIFICAR_SSL` | `true` | Verificação de certificado TLS |
-| `KEYCLOAK_LOGIN_CLIENT_ID` | `auto-servico-qa` | Client OIDC usado no login (grant `password`) — precisa ter Direct Access Grants habilitado e os protocol mappers de `realm_access`/`resource_access` configurados |
-| `KEYCLOAK_LOGIN_CLIENT_SECRET` | vazio | Secret do client de login (obrigatório — `auto-servico-qa` é confidencial) |
 | `TOKEN_MS_URL` | `http://token-ms:8000` | URL base do SME-Identidade-Token-Microsservico |
 | `TOKEN_MS_TIMEOUT` | `10` | Timeout (segundos) das chamadas ao Token-MS |
 | `API_KEY_TOKEN_MS` | — | Chave de serviço a serviço Gateway → Token-MS (deve corresponder ao `API_KEY` do Token-MS) |
@@ -299,14 +268,9 @@ ar.
 | `API_KEY_AUDIT_MS` | — | Chave de serviço a serviço Gateway → Audit-MS (deve corresponder ao `API_KEY` do Audit-MS) |
 | `API_KEY_AUDIT_MS_HEADER` | `X-API-Key` | Header onde a chave do Audit-MS é enviada |
 
-`KEYCLOAK_LOGIN_CLIENT_ID` é distinto de `KEYCLOAK_CLIENT_ID`: o primeiro
-autentica usuário final (login), o segundo é usado só pela Admin API para
-required actions. `auto-servico-qa` é confidencial (exige `client_secret`)
-e é o client com os protocol mappers de roles configurados no realm
-`COTIC`; `admin-cli` é público mas não inclui `realm_access`/
-`resource_access` no token. Direct Access Grants foi habilitado
-manualmente no `auto-servico-qa` via Admin API (não vem habilitado por
-padrão em clients confidenciais).
+As variáveis de ambiente específicas do Keycloak, incluindo as
+credenciais dos clients M2M e OIDC, são descritas na seção Configuração de
+[Autenticação no Keycloak](autenticacao_keycloak.md).
 
 ---
 
@@ -392,9 +356,7 @@ O token deve ser enviado às APIs protegidas utilizando o header HTTP:
 Authorization: Bearer <access_token>
 ```
 
-Diferente do `token_enriquecido` utilizado no fluxo de autenticação de
-usuários, este token é emitido diretamente pelo Keycloak e representa o
-sistema autenticado, não um usuário final.
+O token representa o sistema consumidor autenticado.
 
 ### Identificação do sistema consumidor
 
