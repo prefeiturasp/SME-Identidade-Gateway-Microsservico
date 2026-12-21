@@ -288,3 +288,164 @@ de compatibilidade:
 
 Parâmetros inválidos são tratados pela camada de validação
 do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarEmail`
+
+### Objetivo da alteração de e-mail
+
+A operação utiliza o usuário informado para localizar a conta no Keycloak
+e atualizar seu endereço de e-mail, independentemente da situação
+cadastral do usuário.
+
+### Contrato de entrada da alteração de e-mail
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`.
+
+Os parâmetros devem ser enviados por formulário, utilizando um dos
+seguintes tipos de conteúdo:
+
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `Usuario` | String | Sim | Login cadastrado do usuário no provedor de identidade. |
+| `Email` | String | Sim | Novo endereço de e-mail a ser associado à conta. |
+
+### Fluxo da alteração de e-mail
+
+1. Autenticar a requisição pela API Key do Gateway.
+2. Validar os parâmetros obrigatórios do formulário.
+3. Obter o provedor de identidade configurado.
+4. Consultar a conta pelo login informado.
+5. Caso a conta exista, atualizar o endereço de e-mail no Keycloak.
+6. Retornar o resultado da operação.
+
+### Contrato de saída da alteração de e-mail
+
+A operação não retorna dados cadastrais do usuário.
+
+| HTTP | Descrição |
+|---|---|
+| `200 OK` | Solicitação concluída com sucesso, sem corpo de resposta. |
+| `400 Bad Request` | Parâmetros obrigatórios inválidos ou falha na operação. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+
+#### Exemplo de sucesso na alteração
+
+```http
+HTTP/1.1 200 OK
+```
+
+#### Exemplo de ausência do usuário no formulário
+
+HTTP `400 Bad Request`
+
+```json
+{
+  "Usuario": [
+    "É necessario informar o usuário"
+  ]
+}
+```
+
+#### Exemplo de ausência do e-mail no formulário
+
+HTTP `400 Bad Request`
+
+```json
+{
+  "Email": [
+    "É necessario informar o novo e-mail"
+  ]
+}
+```
+
+#### Exemplo de falha na alteração
+
+HTTP `400 Bad Request`
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/UsuarioExisteCoreSSO`
+
+O endpoint realiza exclusivamente uma consulta de existência no
+Keycloak, sem alterar dados cadastrais, credenciais ou permissões
+do usuário.
+
+### Contrato de entrada da consulta de existência
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`.
+
+O parâmetro deve ser enviado por formulário, utilizando um dos
+seguintes tipos de conteúdo:
+
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `usuario` | String | Sim | Login cadastrado do usuário no provedor de identidade. |
+
+Exemplo de requisição:
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/UsuarioExisteCoreSSO HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+
+usuario=1234567
+```
+
+### Fluxo da consulta de existência
+
+1. Autenticar a requisição pela API Key do Gateway.
+2. Validar o login informado.
+3. Obter o provedor de identidade configurado.
+4. Consultar a conta pelo login no Keycloak.
+5. Retornar HTTP 200 quando a conta for encontrada.
+6. Retornar HTTP 404 quando a conta não for encontrada.
+
+### Contrato de saída da consulta de existência
+
+O resultado da consulta é representado exclusivamente pelo código
+de status HTTP quando a operação é concluída.
+
+| HTTP | Descrição |
+|---|---|
+| `200 OK` | Usuário encontrado, sem corpo de resposta. |
+| `400 Bad Request` | Login inválido ou falha na consulta. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `404 Not Found` | Usuário não encontrado, sem corpo de resposta. |
+
+#### Exemplo de usuário encontrado
+
+```http
+HTTP/1.1 200 OK
+```
+
+#### Exemplo de usuário não encontrado
+
+```http
+HTTP/1.1 404 Not Found
+```
+
+#### Exemplo de login não informado
+
+HTTP `400 Bad Request`
+
+```json
+"O usuário é obrigatorio"
+```
+
+#### Exemplo de falha na consulta de existência
+
+HTTP `400 Bad Request`
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
