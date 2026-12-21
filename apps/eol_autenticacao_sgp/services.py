@@ -19,7 +19,10 @@ from apps.provedores.contratos import (
     UsuarioIdentidade,
     UsuarioIdentidadeCompatibilidade,
 )
-from apps.provedores.excecoes import ProvedorIndisponivelError
+from apps.provedores.excecoes import (
+    ContaNaoEncontradaError,
+    ProvedorIndisponivelError,
+)
 from apps.provedores.fabrica import (
     obter_provedor_autorizacao,
     obter_provedor_identidade,
@@ -192,6 +195,46 @@ def _buscar_dre_vigente(login: str) -> str | None:
         )
 
     return str(codigo)
+
+
+def alterar_email_usuario(login: str, email: str) -> None:
+    """Altere o e-mail de um usuário existente.
+
+    Args:
+        login: Login cadastrado do usuário.
+        email: Novo endereço de e-mail.
+
+    Raises:
+        ProvedorIndisponivelError: Se a operação não puder ser concluída.
+    """
+    provedor = obter_provedor_identidade()
+    conta = provedor.buscar_usuario_por_login(login)
+
+    if conta is None:
+        return
+
+    try:
+        provedor.alterar_email(conta, email)
+    except ContaNaoEncontradaError:
+        return
+
+
+def usuario_existe_coresso(login: str) -> bool:
+    """Verifica a existência de um usuário no provedor de identidade.
+
+    Args:
+        login: Login cadastrado do usuário.
+
+    Returns:
+        True quando o usuário existir ou False quando não encontrado.
+
+    Raises:
+        ProvedorIndisponivelError: Se a consulta não puder ser concluída.
+    """
+    provedor = obter_provedor_identidade()
+    conta = provedor.buscar_usuario_por_login(login)
+
+    return conta is not None
 
 
 class ServicoDadosUsuario:

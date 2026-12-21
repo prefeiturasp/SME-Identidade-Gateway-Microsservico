@@ -3,9 +3,11 @@
 from django.urls import path
 
 from apps.eol_autenticacao_sgp.api.views import (
+    AlterarEmailSGPView,
     DadosAcessoSGPView,
     DadosUsuarioView,
     PermissoesPerfilView,
+    UsuarioExisteCoreSSOView,
     ValidarEmailExistenteView,
 )
 
@@ -29,5 +31,15 @@ urlpatterns = [
         "<str:login>/dados/",
         DadosUsuarioView.as_view(),
         name="eol-autenticacao-sgp-dados-usuario",
+    ),
+    path(
+        "AlterarEmail",
+        AlterarEmailSGPView.as_view(),
+        name="eol-autenticacao-sgp-alterar-email",
+    ),
+    path(
+        "UsuarioExisteCoreSSO",
+        UsuarioExisteCoreSSOView.as_view(),
+        name="eol-autenticacao-sgp-usuario-existe-coresso",
     ),
 ]
