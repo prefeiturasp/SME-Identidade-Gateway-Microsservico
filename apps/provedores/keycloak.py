@@ -333,6 +333,40 @@ class ProvedorKeycloak:
                 ) from erro
             raise self._erro_operacao(erro) from erro
 
+    def alterar_email(
+        self,
+        conta: UsuarioIdentidade,
+        email: str,
+    ) -> None:
+        """Atualiza o e-mail da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            email: Novo endereço de e-mail.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        payload: dict[str, Any] = {"email": email}
+
+        if conta.email != email:
+            payload["emailVerified"] = False
+
+        try:
+            self._cliente.update_user(
+                user_id=conta.id,
+                payload=payload,
+            )
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
     @classmethod
     def _normalizar(cls, conta: dict[str, Any]) -> UsuarioIdentidade:
         """Traduz o cadastro do Keycloak para os dados da aplicação.
@@ -561,7 +595,6 @@ class ProvedorKeycloak:
             verify=settings.KEYCLOAK_VERIFICAR_SSL,
             max_retries=max_retries,
         )
-
 
     def _obter_openid_keycloak(self) -> KeycloakOpenID:
         """Inicializa o cliente OpenID Connect do Gateway.

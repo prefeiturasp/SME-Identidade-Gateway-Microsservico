@@ -5,6 +5,8 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.eol_autenticacao.api.serializers import TextoSemValorInicial
+
 
 class ConsultaPermissoesPerfilRequestSerializer(serializers.Serializer):
     """Valida o GUID do perfil utilizado na consulta de permissões."""
@@ -124,3 +126,30 @@ class DadosAcessoSGPResponseSerializer(serializers.Serializer):
     permissoes = serializers.ListField(
         child=serializers.IntegerField(),
     )
+
+
+class AlterarEmailSGPRequestSerializer(serializers.Serializer):
+    """Valide os parâmetros para alteração de e-mail no SGP."""
+
+    Usuario = TextoSemValorInicial(
+        source="login",
+        required=True,
+        error_messages={
+            "required": "É necessario informar o usuário",
+            "blank": "É necessario informar o usuário",
+        },
+    )
+    Email = TextoSemValorInicial(
+        source="email",
+        required=True,
+        error_messages={
+            "required": "É necessario informar o novo e-mail",
+            "blank": "É necessario informar o novo e-mail",
+        },
+    )
+
+
+class UsuarioExisteCoreSSORequestSerializer(serializers.Serializer):
+    """Valide o usuário para a consulta de existência."""
+
+    usuario = TextoSemValorInicial(required=True)

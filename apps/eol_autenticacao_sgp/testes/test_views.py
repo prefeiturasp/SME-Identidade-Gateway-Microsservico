@@ -7,13 +7,14 @@ from collections.abc import Generator
 from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock, call, patch
+from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
 import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
-from keycloak.exceptions import KeycloakError
+from keycloak.exceptions import KeycloakError, KeycloakPutError
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -109,6 +110,18 @@ _ENTRADA_ACESSO = {
     "nome_adm": None,
 }
 
+_ROTA_ALTERAR_EMAIL_SGP = "eol-autenticacao-sgp-alterar-email"
+_ROTA_USUARIO_EXISTE_SGP = "eol-autenticacao-sgp-usuario-existe-coresso"
+
+_LOGIN_SGP = "1234567"
+_EMAIL_ANTIGO_SGP = "antigo@example.com"
+_EMAIL_NOVO_SGP = "novo@example.com"
+
+_DADOS_ALTERAR_EMAIL_SGP = {
+    "Usuario": _LOGIN_SGP,
+    "Email": _EMAIL_NOVO_SGP,
+}
+
 
 def _url_validar_email_existente_sgp(
     login: str = "1234567",
@@ -172,6 +185,26 @@ def integracoes_acesso(
     ):
         integracoes.obter_cliente = obter_cliente
         yield integracoes
+
+
+@pytest.fixture
+def admin_sgp(settings: Any) -> Generator[MagicMock, None, None]:
+    """Isola a integração administrativa com o Keycloak."""
+    settings.PROVEDOR_IDENTIDADE = (
+        "apps.provedores.keycloak.ProvedorKeycloak"
+    )
+
+    with patch(_OBTER_ADMIN) as obter:
+        admin = obter.return_value
+        admin.get_users.return_value = [
+            {
+                "id": "conta-1",
+                "username": _LOGIN_SGP,
+                "email": _EMAIL_ANTIGO_SGP,
+                "enabled": True,
+            }
+        ]
+        yield admin
 
 
 def _url(login: str = "1234567") -> str:
@@ -1249,3 +1282,402 @@ class TestDadosAcessoSGPView:
         consulta.assert_not_called()
 
         integracoes_acesso.token.post.assert_not_called()
+
+
+class TestAlterarEmailSGPView:
+    """Valida a alteração de e-mail conforme o contrato legado."""
+
+    @pytest.mark.parametrize("ativo", [True, False])
+    @pytest.mark.parametrize(
+        "email_atual",
+        [_EMAIL_ANTIGO_SGP, _EMAIL_NOVO_SGP, None],
+    )
+    def test_altera_email(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        ativo: bool,
+        email_atual: str | None,
+    ) -> None:
+        """Altera o e-mail independentemente da situação da conta."""
+        admin_sgp.get_users.return_value[0].update(
+            {
+                "enabled": ativo,
+                "email": email_atual,
+            }
+        )
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            _DADOS_ALTERAR_EMAIL_SGP,
+            format="multipart",
+        )
+
+        payload: dict[str, str | bool] = {
+            "email": _EMAIL_NOVO_SGP,
+        }
+
+        if email_atual != _EMAIL_NOVO_SGP:
+            payload["emailVerified"] = False
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.get_users.assert_called_once_with(
+            query={
+                "username": _LOGIN_SGP,
+                "exact": True,
+            },
+        )
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload=payload,
+        )
+        admin_sgp.get_user.assert_not_called()
+        admin_sgp.send_verify_email.assert_not_called()
+
+    def test_nao_valida_formato_do_email(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+    ) -> None:
+        """Não aplica validação de formato inexistente no legado."""
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            {
+                "Usuario": _LOGIN_SGP,
+                "Email": "email-sem-formato",
+            },
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload={
+                "email": "email-sem-formato",
+                "emailVerified": False,
+            },
+        )
+
+    @pytest.mark.parametrize(
+        ("dados", "campos"),
+        [
+            ({}, ["Usuario", "Email"]),
+            (
+                {"Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP},
+                ["Email"],
+            ),
+            (
+                {"Usuario": "", "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": "   ", "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP, "Email": ""},
+                ["Email"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP, "Email": "   "},
+                ["Email"],
+            ),
+            (
+                {"login": _LOGIN_SGP, "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+        ],
+    )
+    def test_campos_obrigatorios(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        dados: dict[str, str],
+        campos: list[str],
+    ) -> None:
+        """Rejeita os parâmetros obrigatórios ausentes ou vazios."""
+        mensagens = {
+            "Usuario": "É necessario informar o usuário",
+            "Email": "É necessario informar o novo e-mail",
+        }
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            dados,
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == {
+            campo: [mensagens[campo]]
+            for campo in campos
+        }
+
+        admin_sgp.get_users.assert_not_called()
+        admin_sgp.update_user.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("erro", "codigo_esperado"),
+        [
+            (KeycloakPutError(response_code=400), 400),
+            (KeycloakPutError(response_code=404), 200),
+            (KeycloakPutError(response_code=409), 400),
+            (KeycloakPutError(response_code=503), 400),
+            (KeycloakPutError(response_code=504), 400),
+            (KeycloakError("Falha de comunicação"), 400),
+            (OSError("Falha de conexão"), 400),
+            (TimeoutError("Tempo limite excedido"), 400),
+        ],
+    )
+    def test_falha_na_alteracao(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        erro: Exception,
+        codigo_esperado: int,
+    ) -> None:
+        """Converte falhas de alteração para o contrato legado."""
+        admin_sgp.update_user.side_effect = erro
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            _DADOS_ALTERAR_EMAIL_SGP,
+            format="multipart",
+        )
+
+        assert resposta.status_code == codigo_esperado
+
+        if codigo_esperado == status.HTTP_400_BAD_REQUEST:
+            assert resposta.json() == _ERRO_GERAL
+        else:
+            assert resposta.content == b""
+
+        admin_sgp.update_user.assert_called_once()
+        admin_sgp.send_verify_email.assert_not_called()
+
+
+class TestUsuarioExisteCoreSSOView:
+    """Valida a consulta de existência conforme o contrato legado."""
+
+    @pytest.mark.parametrize("ativo", [True, False])
+    @pytest.mark.parametrize(
+        "login",
+        ["1234567", "01234567890"],
+    )
+    def test_usuario_existente(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        ativo: bool,
+        login: str,
+    ) -> None:
+        """Retorna sucesso para contas ativas e inativas."""
+        admin_sgp.get_users.return_value[0].update(
+            {
+                "username": login,
+                "enabled": ativo,
+            }
+        )
+
+        resposta = cliente.post(
+            reverse(_ROTA_USUARIO_EXISTE_SGP),
+            {"usuario": login},
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.get_users.assert_called_once_with(
+            query={
+                "username": login,
+                "exact": True,
+            },
+        )
+        admin_sgp.update_user.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "dados",
+        [
+            {},
+            {"usuario": ""},
+            {"usuario": "   "},
+            {"login": _LOGIN_SGP},
+        ],
+    )
+    def test_usuario_obrigatorio(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        dados: dict[str, str],
+    ) -> None:
+        """Retorna a mensagem legada quando o login for inválido."""
+        resposta = cliente.post(
+            reverse(_ROTA_USUARIO_EXISTE_SGP),
+            dados,
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == "O usuário é obrigatorio"
+
+        admin_sgp.get_users.assert_not_called()
+        admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados", "codigo_esperado"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            _DADOS_ALTERAR_EMAIL_SGP,
+            200,
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"usuario": _LOGIN_SGP},
+            404,
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "usuarios",
+    [
+        [],
+        [
+            {
+                "id": "outra-conta",
+                "username": "12345678",
+            }
+        ],
+    ],
+)
+def test_endpoints_sgp_usuario_inexistente(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+    codigo_esperado: int,
+    usuarios: list[dict[str, str]],
+) -> None:
+    """Retorna o status legado quando não houver login correspondente."""
+    admin_sgp.get_users.return_value = usuarios
+
+    resposta = cliente.post(
+        reverse(rota),
+        dados,
+        format="multipart",
+    )
+
+    assert resposta.status_code == codigo_esperado
+    assert resposta.content == b""
+
+    admin_sgp.get_users.assert_called_once_with(
+        query={
+            "username": _LOGIN_SGP,
+            "exact": True,
+        },
+    )
+    admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            _DADOS_ALTERAR_EMAIL_SGP,
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"usuario": _LOGIN_SGP},
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "erro",
+    [
+        KeycloakError("Falha interna", response_code=503),
+        TimeoutError("Tempo limite excedido"),
+    ],
+)
+def test_endpoints_sgp_falha_na_consulta(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+    erro: Exception,
+) -> None:
+    """Não interpreta indisponibilidade como usuário inexistente."""
+    admin_sgp.get_users.side_effect = erro
+
+    resposta = cliente.post(
+        reverse(rota),
+        dados,
+        format="multipart",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == _ERRO_GERAL
+
+    admin_sgp.get_users.assert_called_once()
+    admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            {
+                "usuario": _LOGIN_SGP,
+                "email": _EMAIL_NOVO_SGP,
+            },
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"Usuario": _LOGIN_SGP},
+        ),
+    ],
+)
+def test_endpoints_sgp_recebem_formulario_urlencoded(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+) -> None:
+    """Aceita formulário sem diferenciar a caixa dos campos."""
+    resposta = cliente.post(
+        reverse(rota),
+        data=urlencode(dados),
+        content_type="application/x-www-form-urlencoded",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert resposta.content == b""
+
+    admin_sgp.get_users.assert_called_once_with(
+        query={
+            "username": _LOGIN_SGP,
+            "exact": True,
+        },
+    )
+
+    if rota == _ROTA_ALTERAR_EMAIL_SGP:
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload={
+                "email": _EMAIL_NOVO_SGP,
+                "emailVerified": False,
+            },
+        )
+    else:
+        admin_sgp.update_user.assert_not_called()

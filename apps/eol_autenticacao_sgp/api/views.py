@@ -1,6 +1,8 @@
 """Views dos endpoints legados de autenticação do SGP."""
 
 import logging
+from collections.abc import Mapping
+from typing import cast
 
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -9,6 +11,7 @@ from drf_spectacular.utils import (
     extend_schema,
 )
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
@@ -21,11 +24,13 @@ from apps.eol_autenticacao.services.consulta_usuario import (
     existe_email_em_outro_usuario,
 )
 from apps.eol_autenticacao_sgp.api.serializers import (
+    AlterarEmailSGPRequestSerializer,
     ConsultaPermissoesPerfilRequestSerializer,
     DadosAcessoSGPRequestSerializer,
     DadosAcessoSGPResponseSerializer,
     DadosUsuarioSerializer,
     ErroConsultaUsuariosSerializer,
+    UsuarioExisteCoreSSORequestSerializer,
     ValidarEmailExistenteRequestSerializer,
 )
 from apps.eol_autenticacao_sgp.services import (
@@ -34,6 +39,8 @@ from apps.eol_autenticacao_sgp.services import (
     ServicoDadosAcessoSGP,
     ServicoDadosUsuario,
     ServicoPermissoesPerfil,
+    alterar_email_usuario,
+    usuario_existe_coresso,
 )
 from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
 
@@ -236,7 +243,7 @@ def _obter_parametro_query(
     """
     for chave, valores in request.query_params.lists():
         if chave.casefold() == nome.casefold() and valores:
-            return valores[0]
+            return cast(str, valores[0])
 
     return None
 
@@ -364,3 +371,116 @@ class DadosAcessoSGPView(APIView):
             _ERRO_GERAL,
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+
+class AlterarEmailSGPView(APIView):
+    """Disponibiliza a alteração de e-mail no contrato legado do SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [FormParser, MultiPartParser]
+
+    @extend_schema(
+        summary="Alterar o e-mail de um usuário",
+        request=AlterarEmailSGPRequestSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Solicitação concluída com sucesso.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.ANY,
+                description="Parâmetros inválidos ou falha na alteração.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        """Altera o e-mail do usuário informado.
+
+        Args:
+            request: Requisição HTTP contendo usuário e e-mail.
+
+        Returns:
+            Resposta HTTP conforme o resultado da operação.
+        """
+        formulario = cast(Mapping[str, object], request.data)
+
+        dados = {chave.lower(): valor for chave, valor in formulario.items()}
+
+        entrada = AlterarEmailSGPRequestSerializer(
+            data={
+                chave: dados[chave.lower()]
+                for chave in ("Usuario", "Email")
+                if chave.lower() in dados
+            }
+        )
+        entrada.is_valid(raise_exception=True)
+
+        try:
+            alterar_email_usuario(
+                **entrada.validated_data,
+            )
+        except Exception:
+            logger.exception("Falha ao alterar o e-mail do usuário.")
+            return Response(_ERRO_GERAL, status=400)
+
+        return Response(status=200)
+
+
+class UsuarioExisteCoreSSOView(APIView):
+    """Disponibiliza a consulta de existência de um usuário."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [FormParser, MultiPartParser]
+
+    @extend_schema(
+        summary="Verificar se um usuário existe",
+        request=UsuarioExisteCoreSSORequestSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Usuário encontrado.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description="Login inválido ou falha na consulta.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+            404: OpenApiResponse(
+                description="Usuário não encontrado.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        """Verifica se o usuário informado existe.
+
+        Args:
+            request: Requisição HTTP contendo o login.
+
+        Returns:
+            Resposta HTTP indicando a existência do usuário.
+        """
+        formulario = cast(Mapping[str, object], request.data)
+
+        dados = {chave.lower(): valor for chave, valor in formulario.items()}
+
+        entrada = UsuarioExisteCoreSSORequestSerializer(data=dados)
+
+        if not entrada.is_valid():
+            return Response("O usuário é obrigatorio", status=400)
+
+        try:
+            existe = usuario_existe_coresso(
+                login=entrada.validated_data["usuario"],
+            )
+        except Exception:
+            logger.exception("Falha ao consultar a existência do usuário.")
+            return Response(_ERRO_GERAL, status=400)
+
+        return Response(status=200 if existe else 404)

@@ -193,6 +193,23 @@ class ProvedorIdentidade(Protocol):
         """
         ...
 
+    def alterar_email(
+        self,
+        conta: UsuarioIdentidade,
+        email: str,
+    ) -> None:
+        """Atualiza o e-mail da conta.
+
+        Args:
+            conta: Conta identificada no provedor.
+            email: Novo endereço de e-mail.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        ...
+
     def criar_usuario(
         self,
         *,
