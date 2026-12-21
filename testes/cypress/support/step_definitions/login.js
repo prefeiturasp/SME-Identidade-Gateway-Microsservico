@@ -34,6 +34,22 @@ const fillPassword = () => {
   });
 };
 
+const fillUsernameLogin = () => {
+  cy.env(["USUARIO_LOGIN"], { log: false }).then(({ USUARIO_LOGIN }) => {
+    getInputByLabel("Usuário")
+      .clear()
+      .type(validarValor("USUARIO_LOGIN", USUARIO_LOGIN), { log: false });
+  });
+};
+
+const fillPasswordLogin = () => {
+  cy.env(["USUARIO_SENHA"], { log: false }).then(({ USUARIO_SENHA }) => {
+    getInputByLabel("Senha")
+      .clear()
+      .type(validarValor("USUARIO_SENHA", USUARIO_SENHA), { log: false });
+  });
+};
+
 Given("que estou na tela de login do painel administrativo", () => {
   const loginUrl = validarValor("ADMIN_URL", Cypress.expose("ADMIN_URL"));
   expect(loginUrl).to.match(/^https?:\/\//);
@@ -45,6 +61,11 @@ Given("que estou na tela de login do painel administrativo", () => {
 When("preencho as credenciais cadastradas", () => {
   fillUsername();
   fillPassword();
+});
+
+When("preencho as credenciais sem acesso", () => {
+  fillUsernameLogin();
+  fillPasswordLogin();
 });
 
 When("preencho a senha cadastrada", () => {
@@ -86,4 +107,8 @@ Then("a senha deve ficar oculta", () => {
 
 Then("devo sair da tela de login", () => {
   cy.location("pathname").should("not.include", "/admin/login");
+});
+
+Then("não devo sair da tela de login", () => {
+  cy.location("pathname").should("include", "/admin/login");
 });

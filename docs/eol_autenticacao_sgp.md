@@ -163,3 +163,128 @@ Exemplo de sucesso:
 Uma falha técnica é retornada como erro, preservando a distinção entre
 indisponibilidade e perfil sem permissões. A adaptação do caminho legado
 `/api/AutenticacaoSgp/CarregarPermissoesPorPerfil/{perfil}` fica no Ingress/proxy.
+
+## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao-sgp/CarregarDadosAcesso/usuarios/{login}/perfis/{perfil}`
+
+Consulta os dados de acesso do usuário para o perfil informado,
+preservando o contrato legado de autenticação do SGP.
+
+### Parâmetros da consulta de dados de acesso
+
+| Parâmetro | Local | Tipo | Obrigatório | Descrição |
+|---|---|---|---|---|
+| `login` | Path | Texto | Sim | Login do usuário principal. |
+| `perfil` | Path | UUID | Sim | GUID original do perfil no CoreSSO. |
+| `loginAdm` | Query | Texto | Não | Login do administrador de suporte. |
+| `nomeAdm` | Query | Texto | Não | Nome do administrador de suporte. |
+
+### Regras dos dados administrativos
+
+Quando `loginAdm` não for informado, os dados administrativos
+são ignorados.
+
+Quando somente `loginAdm` for informado, o Gateway consulta
+a conta administrativa no provedor de identidade para recuperar
+seu nome. A conta consultada deve existir e estar habilitada.
+
+Quando `loginAdm` e `nomeAdm` forem informados, os valores
+são encaminhados diretamente ao MS-Token, sem consulta
+adicional do administrador.
+
+O administrador não altera a identidade, o perfil ou as
+permissões do usuário principal.
+
+As informações administrativas são disponibilizadas somente
+nas claims `login_adm_suporte` e `nome_adm_suporte` do JWT.
+
+### Integração com o MS-Token
+
+O Gateway realiza uma única chamada ao endpoint:
+
+`POST /identidade-token/api/v1/token/sgp/`
+
+Os dados enviados são:
+
+| Campo | Origem |
+|---|---|
+| `id_conta` | Identificador da conta consultada. |
+| `login` | Login recebido na requisição. |
+| `nome` | Nome retornado pelo provedor de identidade. |
+| `rf` | Login cadastrado da conta no provedor de identidade, conforme o contrato legado. |
+| `perfil` | GUID solicitado. |
+| `acessos` | Concessões retornadas pelo provedor de autorização. |
+| `login_adm` | Login administrativo, quando informado. |
+| `nome_adm` | Nome administrativo informado ou consultado. |
+
+A claim `rf` utiliza o login cadastrado da conta no provedor
+de identidade, reproduzindo a consulta legada que atribui
+`usu_login` ao campo `CodigoRf`.
+
+Dessa forma, o valor pode representar um RF, CPF ou outro
+identificador utilizado como login no cadastro de origem.
+
+O MS-Token confirma a identidade no Gateway, traduz as
+concessões para os códigos de permissão legados e emite
+o JWT assinado utilizando HS256, com validade de 180 minutos.
+
+A confirmação utiliza o endpoint interno existente:
+
+`POST /identidade-gateway/api/v1/eol-autenticacao/conta/validar/`
+
+A tradução utiliza o catálogo de permissões do SGP
+sincronizado pelo ETL.
+
+O Gateway não gera o JWT nem traduz as permissões localmente.
+
+### Regras de autorização do perfil
+
+São consultadas as concessões do perfil informado,
+considerando o sistema 1000.
+
+A tradução das permissões considera os módulos raiz e
+as ações elegíveis no contrato legado.
+
+Quando não houver acessos elegíveis, a emissão é recusada
+e o Gateway retorna HTTP 400.
+
+Quando existirem acessos elegíveis sem correspondência
+no catálogo, o JWT é emitido com a lista de permissões
+vazia e sem a claim `roles`.
+
+### Respostas da consulta de dados de acesso
+
+| HTTP | Comportamento |
+|---|---|
+| `200 OK` | JWT emitido, com expiração e lista de permissões. |
+| `204 No Content` | Serviço sem retorno de dados de acesso. |
+| `400 Bad Request` | Parâmetros inválidos, conta não elegível, ausência de acessos elegíveis ou falha técnica. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+
+Exemplo de resposta de sucesso:
+
+```json
+{
+  "token": "<jwt-assinado>",
+  "dataExpiracaoToken": "2026-12-16T18:00:00Z",
+  "permissoes": [101, 104]
+}
+```
+
+As permissões são representadas por códigos inteiros.
+A data de expiração é retornada em UTC.
+
+O HTTP 204 é preservado como parte do contrato de
+compatibilidade quando o serviço não retornar dados.
+Não representa uma conta inexistente ou um perfil
+sem acessos elegíveis.
+
+Falhas na consulta de identidade, autorização ou emissão
+do JWT retornam HTTP 400 com a mensagem JSON do contrato
+de compatibilidade:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+Parâmetros inválidos são tratados pela camada de validação
+do Gateway.
