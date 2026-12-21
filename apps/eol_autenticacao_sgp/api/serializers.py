@@ -1,0 +1,126 @@
+"""Contratos de entrada e saída da autenticação legada do SGP."""
+
+from datetime import UTC
+from typing import Any
+
+from rest_framework import serializers
+
+
+class ConsultaPermissoesPerfilRequestSerializer(serializers.Serializer):
+    """Valida o GUID do perfil utilizado na consulta de permissões."""
+
+    perfil = serializers.UUIDField()
+
+
+class ValidarEmailExistenteRequestSerializer(serializers.Serializer):
+    """Valida os parâmetros de caminho da consulta de e-mail."""
+
+    login = serializers.CharField(
+        help_text="RF ou CPF do usuário a excluir da busca."
+    )
+    email = serializers.EmailField(help_text="E-mail completo a consultar.")
+
+
+class ErroConsultaUsuariosSerializer(serializers.Serializer):
+    """Erro de identificação do usuário ou de consulta ao provedor."""
+
+    erro = serializers.CharField()
+
+
+class DadosUsuarioSerializer(serializers.Serializer):
+    """Serializa os dados cadastrais de um usuário."""
+
+    cpf = serializers.CharField(
+        allow_null=True,
+        allow_blank=True,
+        trim_whitespace=False,
+        read_only=True,
+    )
+    nome = serializers.CharField(
+        allow_null=True,
+        allow_blank=True,
+        trim_whitespace=False,
+        read_only=True,
+    )
+    codigoRf = serializers.CharField(
+        allow_null=True,
+        read_only=True,
+    )
+    email = serializers.CharField(
+        allow_null=True,
+        allow_blank=True,
+        trim_whitespace=False,
+        read_only=True,
+    )
+    dreCodigo = serializers.CharField(
+        allow_null=True,
+        read_only=True,
+    )
+    emailValido = serializers.BooleanField(
+        read_only=True,
+    )
+
+
+class DadosAcessoSGPRequestSerializer(serializers.Serializer):
+    """Valida os parâmetros da consulta legada de dados de acesso."""
+
+    login = serializers.CharField(
+        required=True,
+        trim_whitespace=False,
+        help_text="RF ou CPF.",
+    )
+    perfil = serializers.UUIDField(
+        required=True,
+        help_text="UUID do perfil consultado.",
+    )
+    loginAdm = serializers.CharField(
+        source="login_adm",
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        default=None,
+        help_text="Login do administrador de suporte.",
+    )
+    nomeAdm = serializers.CharField(
+        source="nome_adm",
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        default=None,
+        help_text="Nome do administrador de suporte.",
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Normaliza os parâmetros administrativos ausentes.
+
+        Args:
+            attrs: Campos previamente validados pelo serializer.
+
+        Returns:
+            Parâmetros normalizados, considerando valores vazios ou
+            compostos apenas por espaços como ausentes.
+        """
+        for campo in ("login_adm", "nome_adm"):
+            valor = attrs.get(campo)
+
+            if isinstance(valor, str) and not valor.strip():
+                attrs[campo] = None
+
+        return attrs
+
+
+class DadosAcessoSGPResponseSerializer(serializers.Serializer):
+    """Representa os dados de acesso no formato esperado pelo SGP."""
+
+    token = serializers.CharField()
+
+    dataExpiracaoToken = serializers.DateTimeField(
+        source="data_expiracao_token",
+        default_timezone=UTC,
+    )
+
+    permissoes = serializers.ListField(
+        child=serializers.IntegerField(),
+    )

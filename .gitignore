@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.dist/
+build/
+*.egg-info/
+.vscode/
+.idea/
+.DS_Store
+staticfiles
+docs/_build
+
+# SonarQube (configuração local de ambiente, não deve ser versionada)
+.scannerwork/
+coverage.xml
+sonar-project.properties
+pytest-report.xml

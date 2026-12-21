@@ -1,0 +1,366 @@
+"""Views dos endpoints legados de autenticação do SGP."""
+
+import logging
+
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    OpenApiTypes,
+    extend_schema,
+)
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.autenticacao.api_key import AutenticacaoApiKey
+from apps.eol_autenticacao.services.consulta_usuario import (
+    UsuarioNaoEncontradoError,
+    existe_email_em_outro_usuario,
+)
+from apps.eol_autenticacao_sgp.api.serializers import (
+    ConsultaPermissoesPerfilRequestSerializer,
+    DadosAcessoSGPRequestSerializer,
+    DadosAcessoSGPResponseSerializer,
+    DadosUsuarioSerializer,
+    ErroConsultaUsuariosSerializer,
+    ValidarEmailExistenteRequestSerializer,
+)
+from apps.eol_autenticacao_sgp.services import (
+    ConsultaPermissoesPerfilError,
+    DadosAcessoSGPError,
+    ServicoDadosAcessoSGP,
+    ServicoDadosUsuario,
+    ServicoPermissoesPerfil,
+)
+from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
+
+logger = logging.getLogger(__name__)
+
+_ERRO_SQL = (
+    "Houve um problema na conexão com o banco do EOL. "
+    "Por favor, contate a SME."
+)
+
+_ERRO_GERAL = (
+    "Houve um comportamento inesperado do sistema. "
+    "Por favor, contate a SME."
+)
+
+
+class PermissoesPerfilView(APIView):
+    """Disponibiliza os códigos de permissão de um perfil SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Autenticação SGP"],
+        summary="Consultar permissões de um perfil",
+        description="Retorna os códigos de permissão associados ao perfil.",
+        parameters=[OpenApiParameter("perfil", OpenApiTypes.UUID, "path")],
+        responses={
+            200: {"type": "array", "items": {"type": "integer"}},
+            204: OpenApiResponse(description="Perfil sem permissões."),
+            400: OpenApiResponse(description="Perfil inválido."),
+            401: OpenApiResponse(description="API Key ausente ou inválida."),
+            502: OpenApiResponse(
+                description="Falha na consulta de permissões."
+            ),
+            504: OpenApiResponse(description="Tempo de espera excedido."),
+        },
+    )
+    def get(self, request: Request, perfil: str) -> Response:
+        """Valida o perfil e consulta seus códigos de permissão.
+
+        Args:
+            request: Requisição HTTP recebida.
+            perfil: GUID original do perfil no legado.
+
+        Returns:
+            Lista de inteiros, 204 quando vazia ou erro da consulta.
+        """
+        entrada = ConsultaPermissoesPerfilRequestSerializer(
+            data={"perfil": perfil}
+        )
+        entrada.is_valid(raise_exception=True)
+        try:
+            permissoes = ServicoPermissoesPerfil().carregar(
+                entrada.validated_data["perfil"]
+            )
+        except ConsultaPermissoesPerfilError as erro:
+            return Response({"erro": str(erro)}, status=erro.status)
+        return Response(permissoes) if permissoes else Response(status=204)
+
+
+class DadosUsuarioView(APIView):
+    """Disponibiliza a consulta de dados cadastrais do usuário."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Consulta os dados cadastrais de um usuário",
+        responses={
+            200: DadosUsuarioSerializer,
+            204: OpenApiResponse(
+                description="Dados do usuário não encontrados.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description="Falha na consulta dos dados.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def get(self, request: Request, login: str) -> Response:
+        """Consulta os dados cadastrais do usuário pelo login.
+
+        Args:
+            request: Requisição HTTP recebida.
+            login: Login do usuário.
+
+        Returns:
+            Resposta HTTP com os dados ou o status correspondente.
+        """
+        servico = ServicoDadosUsuario()
+
+        try:
+            dados = servico.carregar(login)
+
+        except Exception:
+            logger.exception("Falha ao consultar os dados do usuário.")
+            return Response(_ERRO_GERAL, status=400)
+
+        if dados is None:
+            return Response(status=204)
+
+        serializer = DadosUsuarioSerializer(dados)
+        return Response(serializer.data, status=200)
+
+
+class ValidarEmailExistenteView(APIView):
+    """Consulta se o e-mail pertence a outra conta no realm de identidade."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="sgp_validar_email_existente",
+        parameters=[
+            OpenApiParameter(
+                "login",
+                OpenApiTypes.STR,
+                OpenApiParameter.PATH,
+                description="RF ou CPF da conta.",
+            ),
+            OpenApiParameter(
+                "email",
+                OpenApiTypes.EMAIL,
+                OpenApiParameter.PATH,
+                description="E-mail completo",
+            ),
+        ],
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.BOOL,
+                description="True apenas quando outra conta possuir o e-mail.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description="Parâmetros inválidos, com erros por campo.",
+            ),
+            401: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description="API Key do gateway ausente ou inválida.",
+            ),
+            404: OpenApiResponse(
+                response=ErroConsultaUsuariosSerializer,
+                description="Login não encontrado no Keycloak.",
+            ),
+            502: OpenApiResponse(
+                response=ErroConsultaUsuariosSerializer,
+                description="Provedor de identidade indisponível.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def get(self, request: Request, login: str, email: str) -> Response:
+        """Valida a entrada e converte o resultado do serviço para HTTP.
+
+        Reimplementa a rota
+        `GET /api/AutenticacaoSgp/{login}/validarEmailExistente/{email}/`
+        do legado.
+
+        Args:
+            request: Requisição HTTP do DRF.
+            login: RF ou CPF do usuário que deve ser excluído da busca.
+            email: E-mail completo a consultar.
+        Returns:
+            Response: True se outra conta possuir o e-mail;
+        """
+        entrada = ValidarEmailExistenteRequestSerializer(
+            data={"login": login, "email": email}
+        )
+        entrada.is_valid(raise_exception=True)
+        try:
+            email_existe = existe_email_em_outro_usuario(
+                login=entrada.validated_data["login"],
+                email=entrada.validated_data["email"],
+            )
+        except UsuarioNaoEncontradoError as exc:
+            return Response({"erro": str(exc)}, status=404)
+        except ConsultaUsuariosIndisponivelError as exc:
+            return Response({"erro": str(exc)}, status=502)
+
+        return Response(email_existe)
+
+
+def _obter_parametro_query(
+    request: Request,
+    nome: str,
+) -> str | None:
+    """Obtém o primeiro valor de um parâmetro de consulta.
+
+    Args:
+        request: Requisição HTTP recebida.
+        nome: Nome do parâmetro de consulta.
+
+    Returns:
+        Primeiro valor encontrado ou None quando ausente.
+    """
+    for chave, valores in request.query_params.lists():
+        if chave.casefold() == nome.casefold() and valores:
+            return valores[0]
+
+    return None
+
+
+class DadosAcessoSGPView(APIView):
+    """Disponibiliza os dados de acesso no contrato legado do SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        tags=["Autenticação SGP"],
+        summary="Consultar dados de acesso do SGP",
+        description=(
+            "Consulta a identidade, os dados administrativos e as "
+            "concessões do perfil para emitir o JWT legado do SGP."
+        ),
+        request=None,
+        parameters=[
+            OpenApiParameter(
+                "login",
+                OpenApiTypes.STR,
+                OpenApiParameter.PATH,
+                description="RF ou CPF.",
+            ),
+            OpenApiParameter(
+                "perfil",
+                OpenApiTypes.UUID,
+                OpenApiParameter.PATH,
+                description="GUID original do perfil no legado.",
+            ),
+            OpenApiParameter(
+                "loginAdm",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Login do administrador de suporte.",
+            ),
+            OpenApiParameter(
+                "nomeAdm",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Nome do administrador de suporte.",
+            ),
+        ],
+        responses={
+            200: DadosAcessoSGPResponseSerializer,
+            204: OpenApiResponse(
+                description="Nenhum dado de acesso retornado.",
+            ),
+            (400, "application/json"): OpenApiResponse(
+                response={
+                    "oneOf": [
+                        {"type": "string"},
+                        {"type": "object"},
+                    ]
+                },
+                description="Parâmetros inválidos ou falha na consulta.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+    )
+    def get(
+        self,
+        request: Request,
+        login: str,
+        perfil: str,
+    ) -> Response:
+        """Consulta os dados de acesso do usuário para o perfil informado.
+
+        Args:
+            request: Requisição HTTP recebida pelo gateway.
+            login: Login da conta informado na rota.
+            perfil: UUID do perfil informado na rota.
+
+        Returns:
+            HTTP 200 com token, expiração e permissões, HTTP 204
+            quando não houver retorno do serviço ou HTTP 400
+            quando ocorrer uma falha na autorização.
+
+        Raises:
+            ValidationError: Se os parâmetros da consulta forem inválidos.
+        """
+        if not login.strip():
+            return Response(
+                "Login obrigatório",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        entrada = DadosAcessoSGPRequestSerializer(
+            data={
+                "login": login,
+                "perfil": perfil.strip(),
+                "loginAdm": _obter_parametro_query(request, "loginAdm"),
+                "nomeAdm": _obter_parametro_query(request, "nomeAdm"),
+            }
+        )
+        entrada.is_valid(raise_exception=True)
+
+        try:
+            dados = ServicoDadosAcessoSGP().carregar(**entrada.validated_data)
+
+            if dados is None:
+                return Response(status=status.HTTP_204_NO_CONTENT)
+
+            return Response(DadosAcessoSGPResponseSerializer(dados).data)
+
+        except DadosAcessoSGPError as erro:
+            logger.warning(
+                "Falha na autorização do SGP (%s).",
+                str(erro),
+            )
+
+        except Exception as erro:
+            logger.error(
+                "Falha técnica inesperada na autorização do SGP (%s).",
+                type(erro).__name__,
+            )
+
+        return Response(
+            _ERRO_GERAL,
+            status=status.HTTP_400_BAD_REQUEST,
+        )

@@ -1,0 +1,444 @@
+"""Serviços dos endpoints legados de autenticação do SGP."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+from django.conf import settings
+
+from apps.autenticacao import keycloak_admin
+from apps.core.api_clients import get_api_client
+from apps.provedores.contratos import (
+    AcessoAutorizacao,
+    ProvedorIdentidade,
+    UsuarioIdentidade,
+    UsuarioIdentidadeCompatibilidade,
+)
+from apps.provedores.excecoes import ProvedorIndisponivelError
+from apps.provedores.fabrica import (
+    obter_provedor_autorizacao,
+    obter_provedor_identidade,
+)
+
+_EMAIL_REGEX = re.compile(
+    r"\A(?:"
+    r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    r"(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+    r"@"
+    r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+"
+    r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+    r")\Z",
+    re.IGNORECASE,
+)
+
+_ERRO_PERMISSOES = "Não foi possível consultar as permissões do perfil."
+
+
+class ConsultaPermissoesPerfilError(Exception):
+    """Representa uma falha de comunicação na consulta de permissões."""
+
+    def __init__(self, status: int = 502) -> None:
+        """Inicializa a falha sem expor detalhes internos do destino."""
+        super().__init__(_ERRO_PERMISSOES)
+        self.status = status
+
+
+class ServicoPermissoesPerfil:
+    """Consulta concessões e solicita sua tradução para o contrato legado."""
+
+    def carregar(self, perfil: UUID) -> list[int]:
+        """Consulta o perfil original do legado sem acessar uma conta.
+
+        Args:
+            perfil: GUID do grupo no CoreSSO.
+
+        Returns:
+            Lista de códigos ou lista vazia quando não houver permissões.
+
+        Raises:
+            ConsultaPermissoesPerfilError: Se o serviço falhar ou responder
+                fora do contrato; status 504 em caso de timeout.
+        """
+        prefixo = (
+            "/api/v1"
+            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
+            else "/identidade-token/api/v1"
+        )
+        try:
+            acessos = obter_provedor_autorizacao().consultar(perfil)
+            if not acessos:
+                return []
+            resposta = get_api_client("token").post(
+                f"{prefixo}/autorizacao-sgp/permissoes/traduzir/",
+                payload={"acessos": acessos},
+            )
+        except httpx.TimeoutException as erro:
+            raise ConsultaPermissoesPerfilError(504) from erro
+        except httpx.HTTPError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        except ProvedorIndisponivelError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        if resposta.status_code != 200:
+            raise ConsultaPermissoesPerfilError
+        try:
+            permissoes = resposta.json()
+        except ValueError as erro:
+            raise ConsultaPermissoesPerfilError from erro
+        if not isinstance(permissoes, list) or any(
+            not isinstance(codigo, int) or isinstance(codigo, bool)
+            for codigo in permissoes
+        ):
+            raise ConsultaPermissoesPerfilError
+        return permissoes
+
+
+class ConsultaAbrangenciaError(Exception):
+    """Indica uma falha na consulta à API de Abrangência."""
+
+
+def _login_eh_int32(login: str) -> bool:
+    """Verifica se o login pode ser convertido para Int32.
+
+    Args:
+        login: Login informado na consulta.
+
+    Returns:
+        True quando o login representa um inteiro de 32 bits.
+    """
+    valor = login.strip()
+
+    if re.fullmatch(r"[+-]?\d+", valor, flags=re.ASCII) is None:
+        return False
+
+    try:
+        numero = int(valor)
+    except ValueError:
+        return False
+
+    return -(2**31) <= numero < 2**31
+
+
+def _email_valido(email: str | None) -> bool:
+    """Valida o formato do e-mail conforme a regra do Legado.
+
+    Args:
+        email: Endereço de e-mail a validar.
+
+    Returns:
+        True quando o e-mail possui formato válido.
+    """
+    if not isinstance(email, str) or not email.strip():
+        return False
+
+    return _EMAIL_REGEX.fullmatch(email) is not None
+
+
+def _buscar_dre_vigente(login: str) -> str | None:
+    """Consulta a DRE vigente de um usuário no MS-Abrangência.
+
+    Args:
+        login: Login do usuário.
+
+    Returns:
+        Código da DRE vigente ou None quando não encontrada.
+
+    Raises:
+        ConsultaAbrangenciaError: Se a integração retornar erro
+            ou dados fora do contrato esperado.
+    """
+    url_abrangencia = f"/api/abrangencia/usuarios/{login}/dre-vigente"
+
+    resposta = get_api_client("abrangencia").get(url_abrangencia)
+
+    if resposta.status_code == 204:
+        return None
+
+    if resposta.status_code != 200:
+        raise ConsultaAbrangenciaError(
+            f"MS-Abrangência retornou HTTP {resposta.status_code}."
+        )
+
+    try:
+        dados = resposta.json()
+    except ValueError as exc:
+        raise ConsultaAbrangenciaError(
+            "MS-Abrangência retornou JSON inválido."
+        ) from exc
+
+    if not isinstance(dados, dict):
+        raise ConsultaAbrangenciaError(
+            "MS-Abrangência retornou dados inválidos."
+        )
+
+    if dados.get("login") != login:
+        raise ConsultaAbrangenciaError(
+            "MS-Abrangência retornou um login divergente."
+        )
+
+    codigo = dados.get("dreCodigo")
+
+    if (
+        isinstance(codigo, bool)
+        or not isinstance(codigo, str | int)
+        or not str(codigo).strip()
+    ):
+        raise ConsultaAbrangenciaError(
+            "MS-Abrangência retornou um código de DRE inválido."
+        )
+
+    return str(codigo)
+
+
+class ServicoDadosUsuario:
+    """Consulta os dados cadastrais e a DRE vigente de um usuário."""
+
+    def carregar(self, login: str) -> dict | None:
+        """Obtém os dados do Keycloak ou consulta a DRE vigente.
+
+        Args:
+            login: Login do usuário.
+
+        Returns:
+            Dados cadastrais do usuário ativo, dados da DRE vigente
+            ou None quando nenhuma informação é encontrada.
+        """
+        usuario = keycloak_admin.obter_dados_usuario(login)
+
+        if usuario is not None and usuario.get("ativo") is True:
+            email = usuario.get("email")
+            email_valido = _email_valido(email)
+
+            return {
+                "cpf": usuario.get("cpf"),
+                "nome": usuario.get("nome"),
+                "codigoRf": (login if _login_eh_int32(login) else None),
+                "email": email if email_valido else None,
+                "dreCodigo": None,
+                "emailValido": email_valido,
+            }
+
+        dre_codigo = _buscar_dre_vigente(login)
+
+        if dre_codigo is None:
+            return None
+
+        return {
+            "cpf": None,
+            "nome": None,
+            "codigoRf": None,
+            "email": None,
+            "dreCodigo": dre_codigo,
+            "emailValido": False,
+        }
+
+
+class DadosAcessoSGPError(Exception):
+    """Indica uma falha na obtenção dos dados de acesso do SGP."""
+
+
+@dataclass(frozen=True, slots=True)
+class DadosAcessoSGP:
+    """Representa os dados de acesso emitidos pelo MS-Token."""
+
+    token: str
+    data_expiracao_token: datetime
+    permissoes: list[int]
+
+
+class ServicoDadosAcessoSGP:
+    """Consulta a identidade e solicita a emissão do JWT legado do SGP."""
+
+    @staticmethod
+    def _buscar_conta(
+        provedor: ProvedorIdentidade,
+        login: str,
+    ) -> UsuarioIdentidadeCompatibilidade:
+        """Consulta uma conta habilitada pelo login informado.
+
+        Args:
+            provedor: Provedor responsável pela consulta de identidade.
+            login: Login cadastrado da conta.
+
+        Returns:
+            Conta encontrada e habilitada.
+
+        Raises:
+            DadosAcessoSGPError: Se a conta estiver ausente ou inativa.
+            ProvedorIndisponivelError: Se a consulta ao provedor falhar.
+        """
+        conta = provedor.buscar_usuario_compatibilidade(login)
+
+        if conta is None or not conta.ativo:
+            raise DadosAcessoSGPError("usuario_nao_encontrado")
+
+        return conta
+
+    @classmethod
+    def _resolver_dados_administrador(
+        cls,
+        provedor: ProvedorIdentidade,
+        login_adm: str | None,
+        nome_adm: str | None,
+    ) -> tuple[str | None, str | None]:
+        """Resolve a identificação administrativa conforme o legado.
+
+        Consulta o administrador somente quando seu login for
+        informado e seu nome estiver ausente.
+
+        Args:
+            provedor: Provedor responsável pela consulta de identidade.
+            login_adm: Login opcional do administrador de suporte.
+            nome_adm: Nome opcional do administrador de suporte.
+
+        Returns:
+            Login e nome administrativos ou valores nulos quando
+            não houver identificação administrativa.
+
+        Raises:
+            DadosAcessoSGPError: Se o administrador precisar ser
+                consultado e estiver ausente ou inativo.
+            ProvedorIndisponivelError: Se a consulta ao provedor falhar.
+        """
+        if not login_adm:
+            return None, None
+
+        if not nome_adm:
+            administrador = cls._buscar_conta(provedor, login_adm)
+            nome_adm = administrador.nome
+
+        return login_adm, nome_adm
+
+    @staticmethod
+    def _emitir_token(
+        *,
+        login: str,
+        conta: UsuarioIdentidade,
+        perfil: UUID,
+        acessos: list[AcessoAutorizacao],
+        login_adm: str | None,
+        nome_adm: str | None,
+    ) -> DadosAcessoSGP:
+        """Solicita os dados de acesso ao MS-Token.
+
+        Utiliza o login cadastrado da conta na claim rf, conforme
+        a origem de CodigoRf na consulta do CoreSSO legado.
+
+        Args:
+            login: Login recebido na requisição.
+            conta: Conta consultada no provedor de identidade.
+            perfil: UUID do perfil solicitado.
+            acessos: Recursos e ações concedidas ao perfil.
+            login_adm: Login administrativo resolvido.
+            nome_adm: Nome administrativo resolvido.
+
+        Returns:
+            JWT assinado, expiração e códigos de permissão.
+
+        Raises:
+            DadosAcessoSGPError: Se a comunicação falhar, a emissão
+                for recusada ou a resposta estiver fora do contrato.
+        """
+        prefixo = (
+            "/api/v1"
+            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
+            else "/identidade-token/api/v1"
+        )
+
+        try:
+            resposta = get_api_client("token").post(
+                f"{prefixo}/token/sgp/",
+                payload={
+                    "id_conta": conta.id,
+                    "login": login,
+                    "nome": conta.nome,
+                    "rf": conta.login,
+                    "perfil": str(perfil),
+                    "acessos": acessos,
+                    "login_adm": login_adm,
+                    "nome_adm": nome_adm,
+                },
+                tentativa_unica=True,
+            )
+        except httpx.TimeoutException as erro:
+            raise DadosAcessoSGPError("timeout") from erro
+        except (httpx.HTTPError, httpx.InvalidURL) as erro:
+            raise DadosAcessoSGPError("integracao") from erro
+
+        if resposta.status_code != 200:
+            raise DadosAcessoSGPError("emissao_recusada")
+
+        try:
+            dados = resposta.json()
+
+            if not isinstance(dados, dict):
+                raise DadosAcessoSGPError("resposta_invalida")
+
+            token = dados["token"]
+            permissoes = dados["permissoes"]
+            expiracao = datetime.fromisoformat(dados["dataExpiracaoToken"])
+        except (ValueError, TypeError, KeyError) as erro:
+            raise DadosAcessoSGPError("resposta_invalida") from erro
+
+        if (
+            not isinstance(token, str)
+            or not token.strip()
+            or expiracao.utcoffset() is None
+            or not isinstance(permissoes, list)
+            or any(
+                not isinstance(codigo, int) or isinstance(codigo, bool)
+                for codigo in permissoes
+            )
+        ):
+            raise DadosAcessoSGPError("resposta_invalida")
+
+        return DadosAcessoSGP(token, expiracao, permissoes)
+
+    def carregar(
+        self,
+        login: str,
+        perfil: UUID,
+        login_adm: str | None = None,
+        nome_adm: str | None = None,
+    ) -> DadosAcessoSGP:
+        """Carrega os dados de acesso conforme o fluxo legado do SGP.
+
+        Args:
+            login: Login do usuário principal.
+            perfil: GUID do perfil solicitado.
+            login_adm: Login opcional do administrador de suporte.
+            nome_adm: Nome opcional do administrador de suporte.
+
+        Returns:
+            Dados de acesso emitidos pelo MS-Token.
+
+        Raises:
+            DadosAcessoSGPError: Se uma conta não for elegível,
+                uma integração falhar ou a emissão for recusada.
+        """
+        try:
+            provedor = obter_provedor_identidade()
+            conta = self._buscar_conta(provedor, login)
+
+            login_adm, nome_adm = self._resolver_dados_administrador(
+                provedor,
+                login_adm,
+                nome_adm,
+            )
+
+            acessos = obter_provedor_autorizacao().consultar(perfil)
+
+            return self._emitir_token(
+                login=login,
+                conta=conta,
+                perfil=perfil,
+                acessos=acessos,
+                login_adm=login_adm,
+                nome_adm=nome_adm,
+            )
+        except ProvedorIndisponivelError as erro:
+            raise DadosAcessoSGPError("integracao") from erro
