@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Mapping
 from typing import cast
+from uuid import UUID
 
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -11,7 +12,7 @@ from drf_spectacular.utils import (
     extend_schema,
 )
 from rest_framework import status
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
@@ -19,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
+from apps.eol_autenticacao.api.views import JSONLegadoParser
 from apps.eol_autenticacao.services.consulta_usuario import (
     UsuarioNaoEncontradoError,
     existe_email_em_outro_usuario,
@@ -40,9 +42,13 @@ from apps.eol_autenticacao_sgp.services import (
     ServicoDadosUsuario,
     ServicoPermissoesPerfil,
     alterar_email_usuario,
+    atribuir_perfil_cj,
     usuario_existe_coresso,
 )
-from apps.provedores.excecoes import ConsultaUsuariosIndisponivelError
+from apps.provedores.excecoes import (
+    ConsultaUsuariosIndisponivelError,
+    ContaNaoEncontradaError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -484,3 +490,100 @@ class UsuarioExisteCoreSSOView(APIView):
             return Response(_ERRO_GERAL, status=400)
 
         return Response(status=200 if existe else 404)
+
+
+class AtribuirPerfilCJView(APIView):
+    """Disponibiliza a atribuição do perfil Professor CJ."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, JSONLegadoParser]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        summary="Atribuir o perfil Professor CJ",
+        description=(
+            "Atribui o perfil Professor CJ ao usuário identificado "
+            "pelo UUID do CoreSSO, quando ainda não estiver vinculado."
+        ),
+        request={
+            "application/json": {
+                "type": "string",
+                "example": "996268ee-39e3-e199-a791-00155d02e799",
+            },
+            "application/json-patch+json": {
+                "type": "string",
+                "example": "996268ee-39e3-e199-a791-00155d02e799",
+            },
+        },
+        responses={
+            200: OpenApiResponse(
+                description="Perfil atribuído ou já vinculado ao usuário.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description="Identificador inválido ou falha na atribuição.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        """Valida o identificador e atribui o perfil Professor CJ.
+
+        Args:
+            request: Requisição HTTP contendo o UUID como string JSON.
+
+        Returns:
+            HTTP 200 sem corpo quando concluída a atribuição,
+            ou HTTP 400 com a mensagem correspondente à falha.
+        """
+        dados: object = request.data
+
+        if dados is None or (
+            isinstance(dados, str) and not dados.strip()
+        ):
+            return Response(
+                "È obrigatorio informar o id do usuário",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(dados, str):
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            usuario_id = UUID(dados.strip())
+        except ValueError:
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not usuario_id.int:
+            return Response(
+                _ERRO_SQL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            atribuir_perfil_cj(usuario_id)
+
+        except ContaNaoEncontradaError:
+            return Response(
+                _ERRO_SQL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except Exception:
+            logger.exception("Falha ao atribuir o perfil Professor CJ.")
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(status=status.HTTP_200_OK)

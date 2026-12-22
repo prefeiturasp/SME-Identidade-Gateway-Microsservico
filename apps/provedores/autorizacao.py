@@ -4,6 +4,7 @@ import json
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from keycloak.exceptions import KeycloakError
 
 from apps.autenticacao.keycloak_admin import obter_admin_keycloak
@@ -156,3 +157,91 @@ class ProvedorAutorizacaoKeycloak:
             "recurso": {"id": str(recurso_id), "atributos": atributos},
             "acoes": sorted(set(acoes)),
         }
+
+    def atribuir_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Atribui uma client role à conta quando ainda não estiver vinculada.
+
+        Args:
+            usuario_id: Identificador interno da conta no Keycloak.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema de origem.
+
+        Raises:
+            ProvedorIndisponivelError: Se o client ou a role não forem
+                identificados de forma única, ou se a atribuição falhar.
+        """
+        sufixo = (
+            (settings.KEYCLOAK_SUFIXO_CLIENT or "prod")
+            .strip()
+            .lower()
+        )
+
+        try:
+            admin = obter_admin_keycloak(max_retries=0)
+
+            clients = [
+                client
+                for client in admin.get_clients()
+                if _atributo(client, "coresso_sis_id") == str(sistema)
+                and str(client.get("clientId", ""))
+                .lower()
+                .endswith(f"-{sufixo}")
+            ]
+
+            if len(clients) != 1:
+                raise ValueError("Sistema sem client único.")
+
+            client_id = clients[0]["id"]
+
+            roles = [
+                role
+                for role in admin.get_client_roles(
+                    client_id,
+                    brief_representation=False,
+                )
+                if _atributo(role, "coresso_gru_id").lower() == str(perfil)
+            ]
+
+            if len(roles) != 1:
+                raise ValueError("Perfil sem role única.")
+
+            role = roles[0]
+
+            if _atributo(role, "coresso_sis_id") != str(sistema):
+                raise ValueError("Role vinculada a outro sistema.")
+
+            roles_atribuidas = admin.get_client_roles_of_user(
+                usuario_id,
+                client_id,
+            )
+
+            if any(
+                atribuida["id"] == role["id"]
+                for atribuida in roles_atribuidas
+            ):
+                return
+
+            admin.assign_client_role(
+                usuario_id,
+                client_id,
+                [
+                    {
+                        "id": role["id"],
+                        "name": role["name"],
+                    }
+                ],
+            )
+
+        except (
+            KeycloakError,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+        ) as erro:
+            raise ProvedorIndisponivelError from erro
