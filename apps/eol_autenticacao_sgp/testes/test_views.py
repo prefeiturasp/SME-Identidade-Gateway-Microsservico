@@ -22,6 +22,7 @@ from rest_framework.test import APIClient
 from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
 from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
+    ContaNaoEncontradaError,
     ProvedorIndisponivelError,
     TempoLimiteProvedorError,
 )
@@ -121,6 +122,17 @@ _DADOS_ALTERAR_EMAIL_SGP = {
     "Usuario": _LOGIN_SGP,
     "Email": _EMAIL_NOVO_SGP,
 }
+
+_ERRO_SQL = (
+    "Houve um problema na conexão com o banco do EOL. "
+    "Por favor, contate a SME."
+)
+
+_ID_USUARIO_CJ = "996268ee-39e3-e199-a791-00155d02e799"
+
+_SERVICO_ATRIBUICAO_CJ = (
+    "apps.eol_autenticacao_sgp.api.views.atribuir_perfil_cj"
+)
 
 
 def _url_validar_email_existente_sgp(
@@ -1681,3 +1693,153 @@ def test_endpoints_sgp_recebem_formulario_urlencoded(
         )
     else:
         admin_sgp.update_user.assert_not_called()
+
+
+class TestAtribuirPerfilCJView:
+    """Valida o contrato HTTP da atribuição do perfil Professor CJ."""
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            "application/json",
+            "application/json-patch+json",
+        ],
+    )
+    def test_atribui_perfil_com_sucesso(
+        self,
+        cliente: APIClient,
+        content_type: str,
+    ) -> None:
+        """Retorna HTTP 200 sem corpo após a atribuição."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type=content_type,
+            )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        servico.assert_called_once_with(UUID(_ID_USUARIO_CJ))
+
+    @pytest.mark.parametrize(
+        ("usuario_id", "mensagem"),
+        [
+            (str(UUID(int=0)), _ERRO_SQL),
+            ("", "È obrigatorio informar o id do usuário"),
+            ("   ", "È obrigatorio informar o id do usuário"),
+            (None, "È obrigatorio informar o id do usuário"),
+            ("guid-invalido", _ERRO_GERAL),
+            ({"usuarioId": _ID_USUARIO_CJ}, _ERRO_GERAL),
+        ],
+    )
+    def test_identificador_invalido(
+        self,
+        cliente: APIClient,
+        usuario_id: object,
+        mensagem: str,
+    ) -> None:
+        """Preserva as mensagens de validação do endpoint."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == mensagem
+
+        servico.assert_not_called()
+
+    def test_usuario_nao_encontrado(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem esperada para identificador inexistente."""
+        with patch(
+            _SERVICO_ATRIBUICAO_CJ,
+            side_effect=ContaNaoEncontradaError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_SQL
+
+    def test_falha_inesperada(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem geral quando a integração falhar."""
+        with patch(
+            _SERVICO_ATRIBUICAO_CJ,
+            side_effect=RuntimeError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_GERAL
+
+    def test_api_key_ausente(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Impede a atribuição sem autenticação."""
+        cliente.credentials()
+
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
+
+        servico.assert_not_called()
+
+    def test_json_malformado(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Rejeita um corpo JSON malformado antes da atribuição."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=_ID_USUARIO_CJ,
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+
+        servico.assert_not_called()
+
+    def test_schema_recebe_string_json(self) -> None:
+        """Documenta o corpo da requisição como uma string JSON."""
+        schema = SchemaGenerator().get_schema(
+            request=None,
+            public=True,
+        )
+
+        assert schema is not None
+
+        operacao = schema["paths"][
+            "/identidade-gateway/api/v1/eol-autenticacao-sgp/"
+            "AtribuirPerfilCJ"
+        ]["post"]
+
+        entrada = operacao["requestBody"]["content"]["application/json"]
+
+        assert entrada["schema"]["type"] == "string"
+        assert "200" in operacao["responses"]
+        assert "400" in operacao["responses"]
+        assert "401" in operacao["responses"]
