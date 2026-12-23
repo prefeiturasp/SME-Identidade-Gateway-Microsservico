@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any
+from typing import Any, TypeVar
 from uuid import UUID, uuid4
 
 from django.conf import settings
@@ -16,7 +16,7 @@ from keycloak.exceptions import (
     KeycloakPostError,
     KeycloakPutError,
 )
-from requests.exceptions import Timeout
+from requests.exceptions import Timeout  # type: ignore[import-untyped]
 
 from apps.autenticacao.keycloak_admin import (
     buscar_usuario_por_login,
@@ -40,6 +40,7 @@ from apps.provedores.excecoes import (
 )
 
 _ATUALIZAR_SENHA = "UPDATE_PASSWORD"
+_Resultado = TypeVar("_Resultado")
 
 
 class ProvedorKeycloak:
@@ -85,14 +86,14 @@ class ProvedorKeycloak:
     def _erro_operacao(erro: Exception) -> ProvedorIndisponivelError:
         """Distingue tempo limite confirmado de outras falhas do SDK."""
         if (
-            isinstance(erro, (Timeout, TimeoutError))
-            or isinstance(erro.__cause__, (Timeout, TimeoutError))
+            isinstance(erro, Timeout | TimeoutError)
+            or isinstance(erro.__cause__, Timeout | TimeoutError)
             or (isinstance(erro, KeycloakError) and erro.response_code == 504)
         ):
             return TempoLimiteProvedorError()
         return ProvedorIndisponivelError()
 
-    def _executar[T](self, operacao: Callable[[], T]) -> T:
+    def _executar(self, operacao: Callable[[], _Resultado]) -> _Resultado:
         """Traduz falhas técnicas sem expor exceções do SDK.
 
         Args:
@@ -274,8 +275,13 @@ class ProvedorKeycloak:
             usuario_id: Identificador da conta no realm.
             senha: Nova credencial definitiva.
 
+        Returns:
+            None após a atualização da credencial.
+
         Raises:
-            AlteracaoSenhaRejeitadaError: Se a senha não tiver sido aplicada.
+            SenhaNoHistoricoError: Se o histórico impedir a reutilização.
+            SenhaForaPoliticaError: Se a senha for recusada pela política.
+            AlteracaoSenhaRejeitadaError: Se houver outra rejeição confirmada.
             ProvedorIndisponivelError: Se o resultado for incerto.
         """
         try:

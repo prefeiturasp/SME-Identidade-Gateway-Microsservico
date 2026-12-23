@@ -171,3 +171,20 @@ class ReiniciarSenhaSGPResponseSerializer(serializers.Serializer):
     """Representa os dados de sucesso no formato esperado pelo SGP."""
 
     codigoRf = serializers.CharField(allow_null=True)
+
+
+class AlterarSenhaSGPRequestSerializer(serializers.Serializer):
+    """Valida o formulário de alteração de senha do SGP."""
+
+    login = serializers.CharField(
+        required=True,
+        help_text="Login cadastrado do usuário, normalmente RF ou CPF.",
+        max_length=20,
+    )
+    senha = serializers.CharField(
+        required=True,
+        help_text="Nova senha definitiva.",
+        max_length=100,
+        trim_whitespace=False,
+        write_only=True,
+    )
