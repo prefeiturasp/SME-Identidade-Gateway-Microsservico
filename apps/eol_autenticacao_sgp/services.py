@@ -40,6 +40,19 @@ _EMAIL_REGEX = re.compile(
 )
 
 _ERRO_PERMISSOES = "Não foi possível consultar as permissões do perfil."
+_GRUPO_PROFESSOR_CJ = 7
+_SISTEMA_SGP = 1000
+_PREFIXO_TOKEN_API = "/api/v1"
+_PREFIXO_TOKEN_API_LEGADO = "/identidade-token/api/v1"
+
+
+def _obter_prefixo_token() -> str:
+    """Retorna o prefixo da API conforme a URL configurada do MS-Token."""
+    return (
+        _PREFIXO_TOKEN_API
+        if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
+        else _PREFIXO_TOKEN_API_LEGADO
+    )
 
 
 class ConsultaPermissoesPerfilError(Exception):
@@ -67,11 +80,8 @@ class ServicoPermissoesPerfil:
             ConsultaPermissoesPerfilError: Se o serviço falhar ou responder
                 fora do contrato; status 504 em caso de timeout.
         """
-        prefixo = (
-            "/api/v1"
-            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
-            else "/identidade-token/api/v1"
-        )
+        prefixo = _obter_prefixo_token()
+
         try:
             acessos = obter_provedor_autorizacao().consultar(perfil)
             if not acessos:
@@ -237,6 +247,77 @@ def usuario_existe_coresso(login: str) -> bool:
     return conta is not None
 
 
+def _obter_perfil_cj() -> UUID:
+    """Consulta o GUID do grupo Professor CJ no MS-Token.
+
+    Returns:
+        GUID original do perfil Professor CJ.
+
+    Raises:
+        httpx.HTTPError: Se ocorrer uma falha de comunicação.
+        ValueError: Se o grupo não for encontrado ou a resposta for inválida.
+    """
+    prefixo = _obter_prefixo_token()
+
+    resposta = get_api_client("token").get(
+        f"{prefixo}/autorizacao-sgp/grupos/",
+        params={"id": _GRUPO_PROFESSOR_CJ},
+    )
+
+    if resposta.status_code != 200:
+        raise ValueError("Falha na consulta do perfil Professor CJ.")
+
+    grupos = resposta.json()
+
+    if (
+        not isinstance(grupos, list)
+        or len(grupos) != 1
+        or not isinstance(grupos[0], dict)
+        or grupos[0].get("id") != _GRUPO_PROFESSOR_CJ
+    ):
+        raise ValueError("Grupo Professor CJ não identificado.")
+
+    guid_perfil = grupos[0].get("guid_perfil")
+
+    if not isinstance(guid_perfil, str):
+        raise ValueError("GUID do perfil inválido.")
+
+    perfil = UUID(guid_perfil)
+
+    if not perfil.int:
+        raise ValueError("GUID do perfil zerado.")
+
+    return perfil
+
+
+def atribuir_perfil_cj(usuario_id: UUID) -> None:
+    """Atribui o perfil Professor CJ à conta identificada pelo CoreSSO.
+
+    Args:
+        usuario_id: Identificador original do usuário no CoreSSO.
+
+    Raises:
+        ContaNaoEncontradaError: Se a conta não existir no provedor.
+        ProvedorIndisponivelError: Se a consulta ou atribuição falhar.
+        httpx.HTTPError: Se ocorrer uma falha na consulta ao MS-Token.
+        ValueError: Se o perfil Professor CJ não for identificado.
+    """
+    conta_id = obter_provedor_identidade().obter_id_por_coresso(
+        usuario_id
+    )
+
+    if conta_id is None:
+        raise ContaNaoEncontradaError
+
+    perfil = _obter_perfil_cj()
+
+    obter_provedor_autorizacao().atribuir_perfil(
+        usuario_id=conta_id,
+        perfil=perfil,
+        sistema=_SISTEMA_SGP,
+    )
+
+
 class ServicoDadosUsuario:
     """Consulta os dados cadastrais e a DRE vigente de um usuário."""
 
@@ -386,11 +467,7 @@ class ServicoDadosAcessoSGP:
             DadosAcessoSGPError: Se a comunicação falhar, a emissão
                 for recusada ou a resposta estiver fora do contrato.
         """
-        prefixo = (
-            "/api/v1"
-            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
-            else "/identidade-token/api/v1"
-        )
+        prefixo = _obter_prefixo_token()
 
         try:
             resposta = get_api_client("token").post(

@@ -69,7 +69,7 @@ Provedores de identidade
 ------------------------------
 
 .. automodule:: apps.provedores.contratos
-   :members: ProvedorIdentidade
+   :members: ProvedorIdentidade, ProvedorAutorizacao
 
 .. autoclass:: apps.provedores.contratos.UsuarioIdentidade
 
@@ -80,6 +80,9 @@ Provedores de identidade
    :members:
 
 .. automodule:: apps.provedores.keycloak
+   :members:
+
+.. automodule:: apps.provedores.autorizacao
    :members:
 
 Gestão de Usuário

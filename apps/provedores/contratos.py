@@ -52,6 +52,24 @@ class ProvedorAutorizacao(Protocol):
         """Retorna recursos e nomes das ações concedidas ao perfil."""
         ...
 
+    def atribuir_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Atribua um perfil à conta quando ainda não estiver associado.
+
+        Args:
+            usuario_id: Identificador interno da conta no provedor.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema ao qual pertence o perfil.
+
+        Raises:
+            ProvedorIndisponivelError: Se a atribuição não for concluída.
+        """
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
@@ -256,5 +274,19 @@ class ProvedorIdentidade(Protocol):
         Raises:
             TempoLimiteProvedorError: Se a operação exceder o tempo limite.
             ProvedorIndisponivelError: Se a validação falhar tecnicamente.
+        """
+        ...
+
+    def obter_id_por_coresso(self, usuario_id: UUID) -> str | None:
+        """Consulta o identificador da conta pelo UUID do CoreSSO.
+
+        Args:
+            usuario_id: Identificador original do usuário no CoreSSO.
+
+        Returns:
+            Identificador interno da conta no provedor ou None quando ausente.
+
+        Raises:
+            ProvedorIndisponivelError: Se a consulta falhar ou for ambígua.
         """
         ...
