@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any, TypeVar
+from typing import Any
 from uuid import UUID, uuid4
 
 from django.conf import settings
@@ -40,7 +40,6 @@ from apps.provedores.excecoes import (
 )
 
 _ATUALIZAR_SENHA = "UPDATE_PASSWORD"
-_Resultado = TypeVar("_Resultado")
 
 
 class ProvedorKeycloak:
@@ -93,7 +92,7 @@ class ProvedorKeycloak:
             return TempoLimiteProvedorError()
         return ProvedorIndisponivelError()
 
-    def _executar(self, operacao: Callable[[], _Resultado]) -> _Resultado:
+    def _executar[T](self, operacao: Callable[[], T]) -> T:
         """Traduz falhas técnicas sem expor exceções do SDK.
 
         Args:

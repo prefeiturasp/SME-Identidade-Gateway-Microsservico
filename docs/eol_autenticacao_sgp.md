@@ -639,7 +639,7 @@ o header definido pela configuração `API_KEY_HEADER`. Envie os campos abaixo n
 
 | Campo | Tipo | Obrigatório | Descrição |
 | --- | --- | --- | --- |
-| `login` | String | Sim | Login cadastrado no Keycloak, normalmente RF ou CPF. Até 20 caracteres. Os espaços nas extremidades são removidos. |
+| `login` | String | Sim | Login cadastrado no Provedor, normalmente RF ou CPF. Até 20 caracteres. Os espaços nas extremidades são removidos. |
 | `senha` | String | Sim | Nova senha definitiva com até 100 caracteres. Os espaços são preservados. |
 
 ```http
