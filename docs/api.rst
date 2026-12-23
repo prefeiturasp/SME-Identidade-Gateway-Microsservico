@@ -106,5 +106,8 @@ EOL Autenticação SGP
 .. automodule:: apps.eol_autenticacao_sgp.api.serializers
    :members:
 
-.. automodule:: apps.eol_autenticacao_sgp.services
+.. automodule:: apps.eol_autenticacao_sgp.services.autenticacao_sgp
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services.alterar_senha
    :members:

@@ -27,6 +27,7 @@ from apps.eol_autenticacao.services.consulta_usuario import (
 )
 from apps.eol_autenticacao_sgp.api.serializers import (
     AlterarEmailSGPRequestSerializer,
+    AlterarSenhaSGPRequestSerializer,
     ConsultaPermissoesPerfilRequestSerializer,
     DadosAcessoSGPRequestSerializer,
     DadosAcessoSGPResponseSerializer,
@@ -38,7 +39,11 @@ from apps.eol_autenticacao_sgp.api.serializers import (
     ValidarEmailExistenteRequestSerializer,
 )
 from apps.eol_autenticacao_sgp.constants import CodigoReiniciarSenhaSGP
-from apps.eol_autenticacao_sgp.services import (
+from apps.eol_autenticacao_sgp.services.alterar_senha import (
+    AlterarSenhaError,
+    ServicoAlterarSenha,
+)
+from apps.eol_autenticacao_sgp.services.autenticacao_sgp import (
     ConsultaPermissoesPerfilError,
     DadosAcessoSGPError,
     ServicoDadosAcessoSGP,
@@ -647,3 +652,94 @@ class AtribuirPerfilCJView(APIView):
             )
 
         return Response(status=status.HTTP_200_OK)
+
+
+class AlterarSenhaSGPView(APIView):
+    """Disponibiliza a troca de senha conforme regra do legado."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [FormParser]
+
+    _RECUSAS_ALTERAR_SENHA = {
+        "usuario_nao_encontrado": (
+            status.HTTP_401_UNAUTHORIZED,
+            "Usuário ou senha incorretos.",
+        ),
+        "senha_no_historico": (
+            status.HTTP_401_UNAUTHORIZED,
+            "A nova senha não pode ser uma das ultimas 5 anteriores",
+        ),
+        "senha_fora_politica": (
+            status.HTTP_401_UNAUTHORIZED,
+            "A nova senha não atende a política de segurança.",
+        ),
+        "senha_padrao": (
+            status.HTTP_401_UNAUTHORIZED,
+            "A nova senha não pode ser uma senha padrão",
+        ),
+        "integracao": (
+            status.HTTP_400_BAD_REQUEST,
+            _ERRO_GERAL,
+        ),
+        "timeout": (
+            status.HTTP_400_BAD_REQUEST,
+            _ERRO_GERAL,
+        ),
+    }
+    _SCHEMA_ERRO_DETAIL = {
+        "type": "object",
+    }
+
+    @extend_schema(
+        summary="Alterar a senha de um usuário",
+        description=("Define uma senha permanente para uma conta ativa. "),
+        request=AlterarSenhaSGPRequestSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Senha alterada com sucesso. Resposta sem corpo.",
+            ),
+            400: OpenApiResponse(
+                response={
+                    "oneOf": [
+                        {"type": "string"},
+                        _SCHEMA_ERRO_DETAIL,
+                    ]
+                },
+                description=(
+                    "Formulário inválido (erros por campo) ou falha técnica, "
+                    "inclusive timeout (string JSON)."
+                ),
+            ),
+            401: OpenApiResponse(
+                response={
+                    "oneOf": [
+                        {"type": "string"},
+                        _SCHEMA_ERRO_DETAIL,
+                    ]
+                },
+                description=(
+                    "Conta ausente ou inativa, senha padrão, senha no "
+                    "histórico ou fora da política (string JSON). API Key "
+                    "ausente ou inválida (objeto com detail)."
+                ),
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        entrada = AlterarSenhaSGPRequestSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            ServicoAlterarSenha().alterar(
+                login=entrada.validated_data["login"],
+                senha=entrada.validated_data["senha"],
+            )
+            return Response(status=status.HTTP_200_OK)
+        except AlterarSenhaError as erro:
+            status_http, mensagem = self._RECUSAS_ALTERAR_SENHA.get(
+                erro.motivo, (status.HTTP_400_BAD_REQUEST, _ERRO_GERAL)
+            )
+            return Response(mensagem, status=status_http)
+        except Exception:
+            return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)

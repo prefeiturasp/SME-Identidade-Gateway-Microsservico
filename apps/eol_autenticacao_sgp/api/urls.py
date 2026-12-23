@@ -4,6 +4,7 @@ from django.urls import path
 
 from apps.eol_autenticacao_sgp.api.views import (
     AlterarEmailSGPView,
+    AlterarSenhaSGPView,
     AtribuirPerfilCJView,
     DadosAcessoSGPView,
     DadosUsuarioView,
@@ -53,5 +54,10 @@ urlpatterns = [
         "AtribuirPerfilCJ",
         AtribuirPerfilCJView.as_view(),
         name="eol-autenticacao-sgp-atribuir-perfil-cj",
+    ),
+    path(
+        "AlterarSenha",
+        AlterarSenhaSGPView.as_view(),
+        name="eol-autenticacao-sgp-alterar-senha",
     ),
 ]

@@ -12,11 +12,11 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.eol_autenticacao.services.clientes import DadosUsuarioEol
-from apps.eol_autenticacao_sgp import services
 from apps.eol_autenticacao_sgp.constants import (
     MENSAGEM_USUARIO_NAO_ENCONTRADO_SGP,
     CodigoReiniciarSenhaSGP,
 )
+from apps.eol_autenticacao_sgp.services import autenticacao_sgp as services
 from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
     ContaNaoEncontradaError,

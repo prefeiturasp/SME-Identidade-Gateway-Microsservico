@@ -275,7 +275,7 @@ def prepara_senha_padrao_sgp(identificador: str) -> str:
     Returns:
         Senha padrão formatada.
     """
-    formato = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
+    formato: str | None = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
     if not formato:
         raise DadosAcessoSGPError("integracao")
 
