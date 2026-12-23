@@ -42,6 +42,17 @@ _EMAIL_REGEX = re.compile(
 _ERRO_PERMISSOES = "Não foi possível consultar as permissões do perfil."
 _GRUPO_PROFESSOR_CJ = 7
 _SISTEMA_SGP = 1000
+_PREFIXO_TOKEN_API = "/api/v1"
+_PREFIXO_TOKEN_API_LEGADO = "/identidade-token/api/v1"
+
+
+def _obter_prefixo_token() -> str:
+    """Retorna o prefixo da API conforme a URL configurada do MS-Token."""
+    return (
+        _PREFIXO_TOKEN_API
+        if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
+        else _PREFIXO_TOKEN_API_LEGADO
+    )
 
 
 class ConsultaPermissoesPerfilError(Exception):
@@ -69,11 +80,8 @@ class ServicoPermissoesPerfil:
             ConsultaPermissoesPerfilError: Se o serviço falhar ou responder
                 fora do contrato; status 504 em caso de timeout.
         """
-        prefixo = (
-            "/api/v1"
-            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
-            else "/identidade-token/api/v1"
-        )
+        prefixo = _obter_prefixo_token()
+
         try:
             acessos = obter_provedor_autorizacao().consultar(perfil)
             if not acessos:
@@ -249,11 +257,7 @@ def _obter_perfil_cj() -> UUID:
         httpx.HTTPError: Se ocorrer uma falha de comunicação.
         ValueError: Se o grupo não for encontrado ou a resposta for inválida.
     """
-    prefixo = (
-        "/api/v1"
-        if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
-        else "/identidade-token/api/v1"
-    )
+    prefixo = _obter_prefixo_token()
 
     resposta = get_api_client("token").get(
         f"{prefixo}/autorizacao-sgp/grupos/",
@@ -463,11 +467,7 @@ class ServicoDadosAcessoSGP:
             DadosAcessoSGPError: Se a comunicação falhar, a emissão
                 for recusada ou a resposta estiver fora do contrato.
         """
-        prefixo = (
-            "/api/v1"
-            if urlsplit(settings.TOKEN_MS_URL).path.rstrip("/")
-            else "/identidade-token/api/v1"
-        )
+        prefixo = _obter_prefixo_token()
 
         try:
             resposta = get_api_client("token").post(
