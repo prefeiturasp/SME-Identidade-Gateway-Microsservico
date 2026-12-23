@@ -452,10 +452,10 @@ class TestReiniciarSenhaView:
         assert resposta.status_code == 200
         servico.assert_called_once_with(login="1234567")
 
-    def test_usuario_nao_encontrado_retorna_404(
+    def test_usuario_nao_encontrado_retorna_erro_geral(
         self, cliente: APIClient
     ) -> None:
-        """Usuário inexistente no EOL retorna 404 com a mensagem do SGP."""
+        """Usuário inexistente no EOL retorna 400 com o erro geral."""
         with patch(
             _SERVICO_VIEW,
             return_value=services.DadosRetornoReiniciarSenhaSGP(
@@ -465,8 +465,8 @@ class TestReiniciarSenhaView:
         ):
             resposta = cliente.post(reverse(_ROTA), {"login": "1234567"})
 
-        assert resposta.status_code == 404
-        assert resposta.json() == MENSAGEM_USUARIO_NAO_ENCONTRADO_SGP
+        assert resposta.status_code == 400
+        assert resposta.json() == _ERRO_GERAL
 
     def test_login_ausente_e_rejeitado(self, cliente: APIClient) -> None:
         """Rejeita a requisição sem login, sem chamar o serviço."""
