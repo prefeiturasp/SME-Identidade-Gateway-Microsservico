@@ -153,3 +153,21 @@ class UsuarioExisteCoreSSORequestSerializer(serializers.Serializer):
     """Valide o usuário para a consulta de existência."""
 
     usuario = TextoSemValorInicial(required=True)
+
+
+class ReiniciarSenhaSGPRequestSerializer(serializers.Serializer):
+    """Valida os parâmetros para reiniciar senha."""
+
+    login = TextoSemValorInicial(
+        required=True,
+        error_messages={
+            "required": "Login obrigatório",
+            "blank": "Login obrigatório",
+        },
+    )
+
+
+class ReiniciarSenhaSGPResponseSerializer(serializers.Serializer):
+    """Representa os dados de sucesso no formato esperado pelo SGP."""
+
+    codigoRf = serializers.CharField(allow_null=True)

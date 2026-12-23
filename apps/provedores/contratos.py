@@ -219,6 +219,7 @@ class ProvedorIdentidade(Protocol):
         email: str | None,
         rf: str,
         cpf: str,
+        com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
         """Provisiona uma conta a partir do cadastro do EOL.
 
@@ -256,5 +257,54 @@ class ProvedorIdentidade(Protocol):
         Raises:
             TempoLimiteProvedorError: Se a operação exceder o tempo limite.
             ProvedorIndisponivelError: Se a validação falhar tecnicamente.
+        """
+        ...
+
+    def reiniciar_senha(
+        self,
+        conta: UsuarioIdentidade,
+        senha: str,
+        temporaria: bool = True,
+    ) -> None:
+        """Reinicia a senha da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            senha: Senha padrão.
+            temporaria: Indica se a senha deve ser temporária.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        ...
+
+    def limpar_historico_senhas_por_usuario(
+        self,
+        conta_id: str,
+    ) -> int:
+        """Limpa o histórico de senhas do usuário no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Returns:
+            Quantidade de registros removidos do histórico.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a operação falhar tecnicamente.
+        """
+        ...
+
+    def ativar_usuario(self, conta_id: str) -> None:
+        """Ativa a conta no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
         """
         ...
