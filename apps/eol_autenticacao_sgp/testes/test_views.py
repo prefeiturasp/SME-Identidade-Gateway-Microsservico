@@ -19,7 +19,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
+from apps.eol_autenticacao_sgp.services.autenticacao_sgp import (
+    ConsultaAbrangenciaError,
+)
 from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
     ContaNaoEncontradaError,
@@ -58,7 +60,7 @@ _DADOS_DRE = {
 _ROTA_ACESSO = "eol-autenticacao-sgp-dados-acesso"
 _LOGIN_ACESSO = "1234567"
 _PERFIL_ACESSO = UUID("aaaaaaaa-0000-0000-0000-000000000001")
-_SERVICO_ACESSO = "apps.eol_autenticacao_sgp.services"
+_SERVICO_ACESSO = "apps.eol_autenticacao_sgp.services.autenticacao_sgp"
 
 _EMISSAO_ACESSO = "/identidade-token/api/v1/token/sgp/"
 
@@ -202,9 +204,7 @@ def integracoes_acesso(
 @pytest.fixture
 def admin_sgp(settings: Any) -> Generator[MagicMock, None, None]:
     """Isola a integração administrativa com o Keycloak."""
-    settings.PROVEDOR_IDENTIDADE = (
-        "apps.provedores.keycloak.ProvedorKeycloak"
-    )
+    settings.PROVEDOR_IDENTIDADE = "apps.provedores.keycloak.ProvedorKeycloak"
 
     with patch(_OBTER_ADMIN) as obter:
         admin = obter.return_value
@@ -1429,8 +1429,7 @@ class TestAlterarEmailSGPView:
 
         assert resposta.status_code == status.HTTP_400_BAD_REQUEST
         assert resposta.json() == {
-            campo: [mensagens[campo]]
-            for campo in campos
+            campo: [mensagens[campo]] for campo in campos
         }
 
         admin_sgp.get_users.assert_not_called()

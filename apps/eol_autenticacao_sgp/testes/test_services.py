@@ -10,7 +10,7 @@ from uuid import UUID
 import httpx
 import pytest
 
-from apps.eol_autenticacao_sgp import services
+from apps.eol_autenticacao_sgp.services import autenticacao_sgp as services
 from apps.provedores.excecoes import ContaNaoEncontradaError
 
 _USUARIO_ATIVO = {
@@ -89,11 +89,11 @@ def integracoes() -> (
     """Simula a consulta ao Keycloak e o cliente da Abrangência."""
     with (
         patch(
-            "apps.eol_autenticacao_sgp.services."
+            "apps.eol_autenticacao_sgp.services.autenticacao_sgp."
             "keycloak_admin.obter_dados_usuario"
         ) as buscar_usuario,
         patch(
-            "apps.eol_autenticacao_sgp.services.get_api_client"
+            "apps.eol_autenticacao_sgp.services.autenticacao_sgp.get_api_client"
         ) as obter_cliente,
     ):
         cliente_abrangencia = MagicMock()
@@ -124,9 +124,7 @@ def integracoes_cj(
             json=[_GRUPO_CJ],
         )
 
-        identidade.return_value.obter_id_por_coresso.return_value = (
-            "conta-1"
-        )
+        identidade.return_value.obter_id_por_coresso.return_value = "conta-1"
 
         yield (
             cliente.return_value,
@@ -487,9 +485,7 @@ class TestAtribuirPerfilCJ:
             params={"id": 7},
         )
 
-        identidade.obter_id_por_coresso.assert_called_once_with(
-            _ID_CORESSO_CJ
-        )
+        identidade.obter_id_por_coresso.assert_called_once_with(_ID_CORESSO_CJ)
 
         autorizacao.atribuir_perfil.assert_called_once_with(
             usuario_id="conta-1",
@@ -508,9 +504,7 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ContaNaoEncontradaError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_called_once_with(
-            _ID_CORESSO_CJ
-        )
+        identidade.obter_id_por_coresso.assert_called_once_with(_ID_CORESSO_CJ)
         cliente.get.assert_not_called()
         autorizacao.atribuir_perfil.assert_not_called()
 
@@ -542,9 +536,7 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_called_once_with(
-            _ID_CORESSO_CJ
-        )
+        identidade.obter_id_por_coresso.assert_called_once_with(_ID_CORESSO_CJ)
         autorizacao.atribuir_perfil.assert_not_called()
 
     def test_falha_http_na_consulta_grupo(
@@ -558,9 +550,7 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_called_once_with(
-            _ID_CORESSO_CJ
-        )
+        identidade.obter_id_por_coresso.assert_called_once_with(_ID_CORESSO_CJ)
         autorizacao.atribuir_perfil.assert_not_called()
 
     def test_json_invalido_na_consulta_grupo(
@@ -577,7 +567,5 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_called_once_with(
-            _ID_CORESSO_CJ
-        )
+        identidade.obter_id_por_coresso.assert_called_once_with(_ID_CORESSO_CJ)
         autorizacao.atribuir_perfil.assert_not_called()
