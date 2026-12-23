@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from string import Formatter
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -13,6 +14,16 @@ from django.conf import settings
 
 from apps.autenticacao import keycloak_admin
 from apps.core.api_clients import get_api_client
+from apps.core.constants import TAMANHO_SUFIXO_SENHA_PADRAO_SGP
+from apps.core.utils import (
+    capturar_somente_numeros_em_string,
+)
+from apps.eol_autenticacao.services.clientes import obter_usuario_eol
+from apps.eol_autenticacao_sgp.constants import (
+    MENSAGEM_USUARIO_NAO_ENCONTRADO_SGP,
+    TIPO_CODIGO_REINICIAR_SENHA_SGP,
+    CodigoReiniciarSenhaSGP,
+)
 from apps.provedores.contratos import (
     AcessoAutorizacao,
     ProvedorIdentidade,
@@ -247,6 +258,185 @@ def usuario_existe_coresso(login: str) -> bool:
     return conta is not None
 
 
+@dataclass(frozen=True, slots=True)
+class DadosRetornoReiniciarSenhaSGP:
+    """Representa os dados de retorno do reinício de senha SGP."""
+
+    codigo: TIPO_CODIGO_REINICIAR_SENHA_SGP
+    mensagem: str | None
+
+
+def prepara_senha_padrao_sgp(identificador: str) -> str:
+    """Prepara a senha padrão do SGP para o usuário.
+
+    Args:
+        identificador: Identificador do login do usuário.
+
+    Returns:
+        Senha padrão formatada.
+    """
+    formato = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
+    if not formato:
+        raise DadosAcessoSGPError("integracao")
+
+    try:
+        partes = Formatter().parse(formato)
+        campos = [
+            (campo, especificacao, conversao)
+            for _, campo, especificacao, conversao in partes
+            if campo is not None
+        ]
+    except ValueError as erro:
+        raise DadosAcessoSGPError("integracao") from erro
+
+    if campos != [("sufixo_login", "", None)]:
+        raise DadosAcessoSGPError("integracao")
+
+    sufixo = identificador[-TAMANHO_SUFIXO_SENHA_PADRAO_SGP:].zfill(
+        TAMANHO_SUFIXO_SENHA_PADRAO_SGP
+    )
+    senha_padrao = formato.format(sufixo_login=sufixo)
+
+    return senha_padrao
+
+
+def reiniciar_senha_usuario(
+    login: str,
+) -> DadosRetornoReiniciarSenhaSGP:
+    """Reinicia a senha padrão SGP de um usuário existente.
+
+    Buscando usuário por login, podendo ser RF ou CPF.
+
+    Args:
+        login: Login cadastrado do usuário.
+
+    Raises:
+        ProvedorIndisponivelError: Se a operação não puder ser concluída.
+    """
+    provedor = obter_provedor_identidade()
+    identificador = capturar_somente_numeros_em_string(login)
+    eh_cpf = len(identificador) == 11
+    retorno = None if eh_cpf else identificador
+
+    if not identificador:
+        raise DadosAcessoSGPError("parametro_invalido")
+
+    conta = provedor.buscar_usuario_compatibilidade(identificador)
+
+    if conta is None:
+        return obter_usuario_eol_e_cria_acesso_senha_temporaria(
+            identificador, False
+        )
+
+    if not conta.rf or not conta.cpf or not conta.nome:
+        raise DadosAcessoSGPError("integracao")
+
+    rf_ou_cpf = conta.rf if conta.rf else conta.cpf
+    senha_padrao = prepara_senha_padrao_sgp(rf_ou_cpf)
+
+    try:
+        if not conta.ativo:
+            provedor.ativar_usuario(conta.id)
+
+        provedor.limpar_historico_senhas_por_usuario(conta.id)
+
+        provedor.reiniciar_senha(conta, senha_padrao, False)
+
+        return DadosRetornoReiniciarSenhaSGP(
+            codigo=CodigoReiniciarSenhaSGP.SUCESSO, mensagem=retorno
+        )
+    except ContaNaoEncontradaError as erro:
+        raise DadosAcessoSGPError("usuario_nao_encontrado") from erro
+    except ProvedorIndisponivelError as erro:
+        raise DadosAcessoSGPError("integracao") from erro
+
+
+def obter_usuario_eol_e_cria_acesso_senha_temporaria(
+    identificador: str,
+    com_senha_temporaria: bool = True,
+) -> DadosRetornoReiniciarSenhaSGP:
+    """Obtém o usuário do EOL e cria a conta no Keycloak com senha temporária.
+
+    Args:
+        identificador: Login do usuário do usuário.
+        com_senha_temporaria: Indica se a senha deve ser temporária.
+
+    Returns:
+        Dados de retorno com código de sucesso ou falha e mensagem.
+
+    Raises:
+        DadosAcessoSGPError: Se houver falha
+            na integração com o EOL ou Keycloak.
+    """
+    por_cpf = len(identificador) == 11
+    usuario_eol = obter_usuario_eol(identificador, por_cpf=por_cpf)
+
+    if usuario_eol is None:
+        return DadosRetornoReiniciarSenhaSGP(
+            codigo=CodigoReiniciarSenhaSGP.USUARIO_NAO_ENCONTRADO,
+            mensagem=MENSAGEM_USUARIO_NAO_ENCONTRADO_SGP,
+        )
+
+    if not usuario_eol.rf or not usuario_eol.cpf or not usuario_eol.nome:
+        raise DadosAcessoSGPError("integracao")
+
+    rf_ou_cpf = usuario_eol.rf if usuario_eol.rf else usuario_eol.cpf
+    senha_padrao = prepara_senha_padrao_sgp(rf_ou_cpf)
+
+    criar_usuario_senha_temporaria(
+        login=usuario_eol.rf,
+        senha=senha_padrao,
+        nome=usuario_eol.nome,
+        email=None,
+        rf=usuario_eol.rf,
+        cpf=usuario_eol.cpf,
+        com_senha_temporaria=com_senha_temporaria,
+    )
+
+    retorno = None if por_cpf else identificador
+    return DadosRetornoReiniciarSenhaSGP(
+        codigo=CodigoReiniciarSenhaSGP.SUCESSO, mensagem=retorno
+    )
+
+
+def criar_usuario_senha_temporaria(
+    login: str,
+    senha: str,
+    nome: str,
+    email: str | None,
+    rf: str,
+    cpf: str,
+    com_senha_temporaria: bool = True,
+) -> None:
+    """Cria um usuário no Keycloak com senha temporária.
+
+    Args:
+        login: Login do usuário.
+        senha: Senha inicial do usuário.
+        nome: Nome completo do usuário.
+        email: E-mail cadastrado, quando disponível.
+        rf: Registro funcional confirmado no EOL.
+        cpf: CPF confirmado no EOL.
+        com_senha_temporaria: Indica se a senha deve ser temporária.
+
+    Raises:
+        ProvedorIndisponivelError: Se a operação não puder ser concluída.
+    """
+    provedor = obter_provedor_identidade()
+    try:
+        provedor.criar_usuario(
+            login=login,
+            senha=senha,
+            nome=nome,
+            email=email,
+            rf=rf,
+            cpf=cpf,
+            com_senha_temporaria=com_senha_temporaria,
+        )
+    except Exception as erro:
+        raise DadosAcessoSGPError("integracao") from erro
+
+
 def _obter_perfil_cj() -> UUID:
     """Consulta o GUID do grupo Professor CJ no MS-Token.
 
@@ -302,9 +492,7 @@ def atribuir_perfil_cj(usuario_id: UUID) -> None:
         httpx.HTTPError: Se ocorrer uma falha na consulta ao MS-Token.
         ValueError: Se o perfil Professor CJ não for identificado.
     """
-    conta_id = obter_provedor_identidade().obter_id_por_coresso(
-        usuario_id
-    )
+    conta_id = obter_provedor_identidade().obter_id_por_coresso(usuario_id)
 
     if conta_id is None:
         raise ContaNaoEncontradaError

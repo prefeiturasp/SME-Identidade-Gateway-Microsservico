@@ -32,9 +32,12 @@ from apps.eol_autenticacao_sgp.api.serializers import (
     DadosAcessoSGPResponseSerializer,
     DadosUsuarioSerializer,
     ErroConsultaUsuariosSerializer,
+    ReiniciarSenhaSGPRequestSerializer,
+    ReiniciarSenhaSGPResponseSerializer,
     UsuarioExisteCoreSSORequestSerializer,
     ValidarEmailExistenteRequestSerializer,
 )
+from apps.eol_autenticacao_sgp.constants import CodigoReiniciarSenhaSGP
 from apps.eol_autenticacao_sgp.services import (
     ConsultaPermissoesPerfilError,
     DadosAcessoSGPError,
@@ -43,6 +46,7 @@ from apps.eol_autenticacao_sgp.services import (
     ServicoPermissoesPerfil,
     alterar_email_usuario,
     atribuir_perfil_cj,
+    reiniciar_senha_usuario,
     usuario_existe_coresso,
 )
 from apps.provedores.excecoes import (
@@ -492,6 +496,67 @@ class UsuarioExisteCoreSSOView(APIView):
         return Response(status=200 if existe else 404)
 
 
+class ReiniciarSenhaSGPView(APIView):
+    """Disponibiliza o reinício de senha no contrato legado do SGP."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [FormParser, MultiPartParser]
+
+    @extend_schema(
+        summary="Reiniciar a senha de um usuário",
+        request=ReiniciarSenhaSGPRequestSerializer,
+        responses={
+            200: ReiniciarSenhaSGPResponseSerializer,
+            400: OpenApiResponse(
+                response=OpenApiTypes.ANY,
+                description="Parâmetros inválidos ou falha no processo.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+            404: OpenApiResponse(
+                description="Usuário não encontrado.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        """Reinicia a senha do usuário informado.
+
+        Args:
+            request: Requisição HTTP contendo o login do usuário.
+
+        Returns:
+            Resposta HTTP conforme o resultado da operação.
+        """
+        formulario = cast(Mapping[str, object], request.data)
+
+        dados = {chave.lower(): valor for chave, valor in formulario.items()}
+
+        entrada = ReiniciarSenhaSGPRequestSerializer(data=dados)
+        entrada.is_valid(raise_exception=True)
+
+        try:
+            retorno = reiniciar_senha_usuario(
+                **entrada.validated_data,
+            )
+        except Exception:
+            logger.exception("Falha ao reiniciar a senha do usuário.")
+            return Response(_ERRO_GERAL, status=400)
+
+        if retorno.codigo == CodigoReiniciarSenhaSGP.USUARIO_NAO_ENCONTRADO:
+            return Response(
+                retorno.mensagem,
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        resposta = ReiniciarSenhaSGPResponseSerializer(
+            data={"codigoRf": retorno.mensagem}
+        )
+        resposta.is_valid(raise_exception=True)
+        return Response(status=200, data=resposta.data)
+
+
 class AtribuirPerfilCJView(APIView):
     """Disponibiliza a atribuição do perfil Professor CJ."""
 
@@ -542,9 +607,7 @@ class AtribuirPerfilCJView(APIView):
         """
         dados: object = request.data
 
-        if dados is None or (
-            isinstance(dados, str) and not dados.strip()
-        ):
+        if dados is None or (isinstance(dados, str) and not dados.strip()):
             return Response(
                 "È obrigatorio informar o id do usuário",
                 status=status.HTTP_400_BAD_REQUEST,

@@ -367,6 +367,100 @@ class ProvedorKeycloak:
 
             raise self._erro_operacao(erro) from erro
 
+    def ativar_usuario(self, conta_id: str) -> None:
+        """Ativa a conta no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        try:
+            self._cliente.enable_user(user_id=conta_id)
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
+    def reiniciar_senha(
+        self,
+        conta: UsuarioIdentidade,
+        senha: str,
+        temporaria: bool = True,
+    ) -> None:
+        """Reinicia a senha da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            senha: Senha padrão.
+            temporaria: Indica se a senha deve ser temporária.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        try:
+            self._cliente.set_user_password(
+                user_id=conta.id, password=senha, temporary=temporaria
+            )
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
+    def limpar_historico_senhas_por_usuario(
+        self,
+        conta_id: str,
+    ) -> int:
+        """Limpa o histórico de senhas do usuário no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Returns:
+            Quantidade de registros removidos do histórico.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a operação falhar tecnicamente.
+        """
+        try:
+            credenciais = self._cliente.get_credentials(conta_id)
+
+            tipos_credenciais = ["password-history", "password"]
+
+            historico_credenciais = [
+                credencial
+                for credencial in credenciais
+                if credencial.get("type") in tipos_credenciais
+            ]
+
+            for credential in historico_credenciais:
+                self._cliente.delete_credential(
+                    user_id=conta_id,
+                    credential_id=credential["id"],
+                )
+
+            return len(historico_credenciais)
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
     @classmethod
     def _normalizar(cls, conta: dict[str, Any]) -> UsuarioIdentidade:
         """Traduz o cadastro do Keycloak para os dados da aplicação.
@@ -497,8 +591,9 @@ class ProvedorKeycloak:
         email: str | None,
         rf: str,
         cpf: str,
+        com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
-        """Cria a conta no Keycloak com senha definitiva.
+        """Cria a conta no Keycloak.
 
         Args:
             login: Login do usuário.
@@ -507,6 +602,7 @@ class ProvedorKeycloak:
             email: E-mail cadastrado, quando disponível.
             rf: Registro funcional confirmado no EOL.
             cpf: CPF confirmado no EOL.
+            com_senha_temporaria: Indica se a senha deve ser temporária.
 
         Returns:
             Conta criada com os atributos de compatibilidade persistidos.
@@ -529,7 +625,7 @@ class ProvedorKeycloak:
                 {
                     "type": "password",
                     "value": senha,
-                    "temporary": False,
+                    "temporary": com_senha_temporaria,
                 }
             ],
             "attributes": {

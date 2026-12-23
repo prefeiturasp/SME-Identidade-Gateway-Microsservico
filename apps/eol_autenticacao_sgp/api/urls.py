@@ -8,6 +8,7 @@ from apps.eol_autenticacao_sgp.api.views import (
     DadosAcessoSGPView,
     DadosUsuarioView,
     PermissoesPerfilView,
+    ReiniciarSenhaSGPView,
     UsuarioExisteCoreSSOView,
     ValidarEmailExistenteView,
 )
@@ -42,6 +43,11 @@ urlpatterns = [
         "UsuarioExisteCoreSSO",
         UsuarioExisteCoreSSOView.as_view(),
         name="eol-autenticacao-sgp-usuario-existe-coresso",
+    ),
+    path(
+        "ReiniciarSenha",
+        ReiniciarSenhaSGPView.as_view(),
+        name="eol-autenticacao-sgp-reiniciar-senha",
     ),
     path(
         "AtribuirPerfilCJ",
