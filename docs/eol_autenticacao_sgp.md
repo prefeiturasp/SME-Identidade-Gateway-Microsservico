@@ -562,3 +562,65 @@ HTTP/1.1 400 Bad Request
 ```json
 "Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 ```
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AtribuirPerfilCJ`
+
+Disponibiliza a atribuição do perfil Professor CJ ao usuário identificado
+pelo UUID do CoreSSO. A atribuição é realizada diretamente no Keycloak,
+no client correspondente ao sistema SGP.
+
+### Requisição de atribuição do perfil CJ
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AtribuirPerfilCJ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+"996268ee-39e3-e199-a791-00155d02e799"
+```
+
+O corpo da requisição deve conter uma string JSON representando o UUID
+original do usuário no CoreSSO, disponibilizado no atributo `id_coresso`
+da conta no Keycloak.
+
+O identificador pode ser informado em maiúsculas ou minúsculas.
+
+A rota é protegida pela API Key padrão do Gateway.
+
+### Respostas da atribuição do perfil CJ
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Perfil atribuído ou previamente vinculado ao usuário. Resposta sem corpo. |
+| `400 Bad Request` | Identificador não informado, inválido, zerado ou inexistente. Também contempla falhas na consulta ou na atribuição do perfil. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `415 Unsupported Media Type` | Tipo de conteúdo não suportado. |
+
+#### Identificador obrigatório
+
+Quando o identificador estiver vazio ou contiver somente espaços,
+o endpoint retorna HTTP `400` com a seguinte mensagem:
+
+```json
+"È obrigatorio informar o id do usuário"
+```
+
+#### Identificador zerado ou usuário inexistente
+
+Quando o identificador for um UUID zerado ou a conta não for
+encontrada, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um problema na conexão com o banco do EOL. Por favor, contate a SME."
+```
+
+#### Identificador inválido ou falha na atribuição
+
+Quando o identificador possuir formato inválido ou ocorrer uma falha
+durante a operação, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+Requisições com JSON malformado recebem o tratamento padrão de
+validação do Gateway.

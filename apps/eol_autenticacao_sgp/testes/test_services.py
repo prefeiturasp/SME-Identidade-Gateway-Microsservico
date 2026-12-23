@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import httpx
 import pytest
 
 from apps.eol_autenticacao_sgp import services
+from apps.provedores.excecoes import ContaNaoEncontradaError
 
 _USUARIO_ATIVO = {
     "kc_user_id": "b68ac72d-4bca-49de-bba1-a1ae9750905a",
@@ -36,6 +39,17 @@ _DADOS_DRE = {
     "email": None,
     "dreCodigo": "108600",
     "emailValido": False,
+}
+
+_ID_CORESSO_CJ = UUID("996268ee-39e3-e199-a791-00155d02e799")
+_GUID_PERFIL_CJ = UUID("aaaaaaaa-0000-0000-0000-000000000007")
+
+_GRUPO_CJ = {
+    "id": 7,
+    "guid_perfil": str(_GUID_PERFIL_CJ),
+    "nome": "Professor CJ",
+    "abrangencia_codigo": 1,
+    "perfil_manual": True,
 }
 
 
@@ -85,6 +99,40 @@ def integracoes() -> (
         cliente_abrangencia = MagicMock()
         obter_cliente.return_value = cliente_abrangencia
         yield buscar_usuario, obter_cliente, cliente_abrangencia
+
+
+@pytest.fixture
+def integracoes_cj(
+    settings: Any,
+) -> Generator[tuple[MagicMock, MagicMock, MagicMock], None, None]:
+    """Simula as integrações necessárias à atribuição do perfil CJ."""
+    settings.TOKEN_MS_URL = "https://token-teste"
+
+    with (
+        patch.object(services, "get_api_client") as cliente,
+        patch.object(
+            services,
+            "obter_provedor_identidade",
+        ) as identidade,
+        patch.object(
+            services,
+            "obter_provedor_autorizacao",
+        ) as autorizacao,
+    ):
+        cliente.return_value.get.return_value = httpx.Response(
+            200,
+            json=[_GRUPO_CJ],
+        )
+
+        identidade.return_value.obter_id_por_coresso.return_value = (
+            "conta-1"
+        )
+
+        yield (
+            cliente.return_value,
+            identidade.return_value,
+            autorizacao.return_value,
+        )
 
 
 class TestServicoDadosUsuario:
@@ -403,3 +451,133 @@ class TestServicoDadosUsuario:
         assert dados["codigoRf"] is None
         buscar_usuario.assert_called_once_with("1234567")
         obter_cliente.assert_not_called()
+
+
+class TestAtribuirPerfilCJ:
+    """Valida a orquestração da atribuição do perfil Professor CJ."""
+
+    @pytest.mark.parametrize(
+        ("url", "caminho"),
+        [
+            (
+                "https://token-teste",
+                "/identidade-token/api/v1/autorizacao-sgp/grupos/",
+            ),
+            (
+                "https://token-teste/identidade-token",
+                "/api/v1/autorizacao-sgp/grupos/",
+            ),
+        ],
+    )
+    def test_atribui_perfil_cj(
+        self,
+        settings: Any,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+        url: str,
+        caminho: str,
+    ) -> None:
+        """Consulta o grupo e atribua o perfil à conta localizada."""
+        cliente, identidade, autorizacao = integracoes_cj
+        settings.TOKEN_MS_URL = url
+
+        services.atribuir_perfil_cj(_ID_CORESSO_CJ)
+
+        cliente.get.assert_called_once_with(
+            caminho,
+            params={"id": 7},
+        )
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+
+        autorizacao.atribuir_perfil.assert_called_once_with(
+            usuario_id="conta-1",
+            perfil=_GUID_PERFIL_CJ,
+            sistema=1000,
+        )
+
+    def test_usuario_nao_encontrado(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Não consulta nem atribui o perfil quando a conta não existir."""
+        cliente, identidade, autorizacao = integracoes_cj
+        identidade.obter_id_por_coresso.return_value = None
+
+        with pytest.raises(ContaNaoEncontradaError):
+            services.atribuir_perfil_cj(_ID_CORESSO_CJ)
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+        cliente.get.assert_not_called()
+        autorizacao.atribuir_perfil.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "grupos",
+        [
+            {},
+            [],
+            [_GRUPO_CJ, _GRUPO_CJ],
+            ["grupo-invalido"],
+            [{**_GRUPO_CJ, "id": 8}],
+            [{**_GRUPO_CJ, "guid_perfil": None}],
+            [{**_GRUPO_CJ, "guid_perfil": "invalido"}],
+            [{**_GRUPO_CJ, "guid_perfil": str(UUID(int=0))}],
+        ],
+    )
+    def test_resposta_catalogo_invalida(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+        grupos: object,
+    ) -> None:
+        """Interrompe o fluxo quando o grupo não for identificado."""
+        cliente, identidade, autorizacao = integracoes_cj
+        cliente.get.return_value = httpx.Response(
+            200,
+            json=grupos,
+        )
+
+        with pytest.raises(ValueError):
+            services.atribuir_perfil_cj(_ID_CORESSO_CJ)
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+        autorizacao.atribuir_perfil.assert_not_called()
+
+    def test_falha_http_na_consulta_grupo(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Interrompe a atribuição quando o catálogo retornar erro."""
+        cliente, identidade, autorizacao = integracoes_cj
+        cliente.get.return_value = httpx.Response(503)
+
+        with pytest.raises(ValueError):
+            services.atribuir_perfil_cj(_ID_CORESSO_CJ)
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+        autorizacao.atribuir_perfil.assert_not_called()
+
+    def test_json_invalido_na_consulta_grupo(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Interrompe a atribuição quando o catálogo retornar JSON inválido."""
+        cliente, identidade, autorizacao = integracoes_cj
+        cliente.get.return_value = httpx.Response(
+            200,
+            content=b"resposta-invalida",
+        )
+
+        with pytest.raises(ValueError):
+            services.atribuir_perfil_cj(_ID_CORESSO_CJ)
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+        autorizacao.atribuir_perfil.assert_not_called()

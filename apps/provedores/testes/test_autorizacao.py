@@ -232,3 +232,143 @@ class TestAutorizacaoKeycloak(SimpleTestCase):
             self.assertRaises(ProvedorIndisponivelError),
         ):
             obter_provedor_autorizacao()
+
+
+@override_settings(KEYCLOAK_SUFIXO_CLIENT="qa")
+class TestAtribuicaoPerfilKeycloak(SimpleTestCase):
+    """Valida a atribuição de client roles no Keycloak."""
+
+    def setUp(self) -> None:
+        """Configura o client e a role utilizados nos testes."""
+        self.admin = Mock()
+
+        self.client_kc = {
+            "id": "client-1",
+            "clientId": "sgp-qa",
+            "attributes": {
+                "coresso_sis_id": ["1000"],
+            },
+        }
+
+        self.role: dict[str, Any] = {
+            "id": "role-cj",
+            "name": "Professor_CJ",
+            "attributes": {
+                "coresso_gru_id": [str(PERFIL).upper()],
+                "coresso_sis_id": ["1000"],
+            },
+        }
+
+        self.admin.get_clients.return_value = [self.client_kc]
+        self.admin.get_client_roles.return_value = [self.role]
+        self.admin.get_client_roles_of_user.return_value = []
+
+    def atribuir(self) -> None:
+        """Executa a atribuição com o cliente administrativo simulado."""
+        with patch(FABRICA, return_value=self.admin):
+            ProvedorAutorizacaoKeycloak().atribuir_perfil(
+                usuario_id="conta-1",
+                perfil=PERFIL,
+            )
+
+    def test_atribui_perfil(self) -> None:
+        """Atribui exclusivamente a role correspondente ao perfil."""
+        self.admin.get_clients.return_value += [
+            {
+                **self.client_kc,
+                "id": "client-prod",
+                "clientId": "sgp-prod",
+            }
+        ]
+
+        self.admin.get_client_roles.return_value += [
+            {
+                "id": "outra-role",
+                "name": "Outro_Perfil",
+            }
+        ]
+
+        self.admin.get_client_roles_of_user.return_value = [
+            {"id": "outra-role"}
+        ]
+
+        self.atribuir()
+
+        self.admin.assign_client_role.assert_called_once_with(
+            "conta-1",
+            "client-1",
+            [
+                {
+                    "id": "role-cj",
+                    "name": "Professor_CJ",
+                }
+            ],
+        )
+
+    def test_perfil_ja_atribuido(self) -> None:
+        """Não repite a atribuição quando a role já estiver vinculada."""
+        self.admin.get_client_roles_of_user.return_value = [
+            {"id": "role-cj"}
+        ]
+
+        self.atribuir()
+
+        self.admin.assign_client_role.assert_not_called()
+
+    def test_client_nao_encontrado_ou_ambiguo(self) -> None:
+        """Impede a atribuição sem um client correspondente único."""
+        for clients in (
+            [],
+            [self.client_kc, self.client_kc],
+            [
+                {
+                    **self.client_kc,
+                    "clientId": "sgp-prod",
+                }
+            ],
+            [
+                {
+                    **self.client_kc,
+                    "attributes": {"coresso_sis_id": ["999"]},
+                }
+            ],
+        ):
+            with self.subTest(clients=clients):
+                self.admin.get_clients.return_value = clients
+
+                with self.assertRaises(ProvedorIndisponivelError):
+                    self.atribuir()
+
+                self.admin.assign_client_role.assert_not_called()
+
+    def test_role_nao_encontrada_ou_ambigua(self) -> None:
+        """Impede a atribuição sem uma role correspondente única."""
+        for roles in (
+            [],
+            [self.role, self.role],
+        ):
+            with self.subTest(roles=roles):
+                self.admin.get_client_roles.return_value = roles
+
+                with self.assertRaises(ProvedorIndisponivelError):
+                    self.atribuir()
+
+                self.admin.assign_client_role.assert_not_called()
+
+    def test_role_com_sistema_divergente(self) -> None:
+        """Não atribui uma role vinculada a outro sistema."""
+        self.role["attributes"]["coresso_sis_id"] = ["999"]
+
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.atribuir()
+
+        self.admin.assign_client_role.assert_not_called()
+
+    def test_falha_na_atribuicao(self) -> None:
+        """Traduz uma falha técnica durante a atribuição."""
+        self.admin.assign_client_role.side_effect = KeycloakError(
+            response_code=503,
+        )
+
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.atribuir()

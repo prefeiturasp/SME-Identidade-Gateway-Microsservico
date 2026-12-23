@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from keycloak import KeycloakOpenID
@@ -712,3 +712,51 @@ class ProvedorKeycloak:
             realm_name=settings.KEYCLOAK_REALM,
             verify=settings.KEYCLOAK_VERIFICAR_SSL,
         )
+
+    def obter_id_por_coresso(self, usuario_id: UUID) -> str | None:
+        """Consulta o identificador interno pelo UUID do CoreSSO.
+
+        Args:
+            usuario_id: Identificador original do usuário no CoreSSO.
+
+        Returns:
+            Identificador interno da conta ou None quando não encontrada.
+
+        Raises:
+            ProvedorIndisponivelError: Se a consulta falhar ou retornar
+                dados inválidos ou ambíguos.
+        """
+        identificador = str(usuario_id)
+
+        usuarios = self._executar(
+            lambda: self._cliente.get_users(
+                query={
+                    "q": f"id_coresso:{identificador}",
+                    "exact": True,
+                    "max": 2,
+                }
+            )
+        )
+
+        if not isinstance(usuarios, list) or len(usuarios) > 1:
+            raise ProvedorIndisponivelError
+
+        if not usuarios:
+            return None
+
+        usuario = usuarios[0]
+
+        if not isinstance(usuario, dict):
+            raise ProvedorIndisponivelError
+
+        id_coresso = self._atributo(usuario, "id_coresso")
+
+        if (id_coresso or "").casefold() != identificador:
+            return None
+
+        conta_id = usuario.get("id")
+
+        if not isinstance(conta_id, str) or not conta_id.strip():
+            raise ProvedorIndisponivelError
+
+        return conta_id
