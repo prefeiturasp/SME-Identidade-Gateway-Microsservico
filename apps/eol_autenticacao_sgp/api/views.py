@@ -515,9 +515,6 @@ class ReiniciarSenhaSGPView(APIView):
             401: OpenApiResponse(
                 description="API Key ausente ou inválida.",
             ),
-            404: OpenApiResponse(
-                description="Usuário não encontrado.",
-            ),
         },
         tags=["Autenticação SGP"],
     )
@@ -547,8 +544,8 @@ class ReiniciarSenhaSGPView(APIView):
 
         if retorno.codigo == CodigoReiniciarSenhaSGP.USUARIO_NAO_ENCONTRADO:
             return Response(
-                retorno.mensagem,
-                status=status.HTTP_404_NOT_FOUND,
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
             )
         resposta = ReiniciarSenhaSGPResponseSerializer(
             data={"codigoRf": retorno.mensagem}
