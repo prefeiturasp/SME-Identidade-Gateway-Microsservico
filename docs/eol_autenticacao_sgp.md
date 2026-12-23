@@ -453,7 +453,8 @@ HTTP `400 Bad Request`
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/ReiniciarSenha`
 
 O endpoint valida a existência do usuário no keycloak, ativa o usuário se estiver desativado 
-e realiza o reinicialização da senha. Caso o usuário não esteja na base do keycloak, é realizado um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os 
+e realiza o reinicialização da senha. Caso o usuário não esteja na base do keycloak, é realizado 
+um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os 
 dados caso exista e assim ser criado um novo usuário (primeiro acesso). Nos dois casos será 
 utilizando a senha padrão do legado.
 
@@ -489,13 +490,13 @@ login=1234567
 3. Obter o provedor de identidade configurado.
 4. Consultar a conta pelo login no Keycloak.
 5. Se existir, verifica se está desativado, se sim, ativa.
-5. E reinicia a senha no padrão legado.
-6. Caso não exista, busca os dados via endpoint `buscar-usuario-eol`
+6. E reinicia a senha no padrão legado.
+7. Caso não exista, busca os dados via endpoint `buscar-usuario-eol`
 no `MS-Professores`, caso exista, cria um usuário de primeiro acesso
 com a senha no padrão legado.
-5. Retornar HTTP 200 com o `codigoRf=null`, caso o login seja `cpf` e 
+8. Retornar HTTP 200 com o `codigoRf=null`, caso o login seja `cpf` e 
 retorna com valor quando o login é com `rf`.
-6. Retornar HTTP 404 com mensagem `Usuário não encontrado` quando a conta não for encontrada.
+9. Retornar HTTP 400 com mensagem.
 
 ### Contrato de saída da consulta de existência
 
@@ -507,7 +508,6 @@ de status HTTP quando a operação é concluída.
 | `200 OK` | Usuário encontrado, com o `codigoRf` com resultado quando `login` é um rf. |
 | `400 Bad Request` | Login inválido ou falha na consulta. |
 | `401 Unauthorized` | API Key ausente ou inválida. |
-| `404 Not Found` | Usuário não encontrado, com uma mensagem `"Usuário não encontrado"`. |
 
 #### Exemplo de operação realizada com sucesso e com login sendo RF
 
@@ -536,11 +536,11 @@ HTTP/1.1 200 OK
 #### Exemplo de usuário não encontrado
 
 ```http
-HTTP/1.1 404 Not Found
+HTTP/1.1 400 Bad Request
 ```
 
 ```json
-"Usuário não encontrado"
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 ```
 
 #### Exemplo de login não informado
