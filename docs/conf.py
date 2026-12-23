@@ -16,7 +16,7 @@ django.setup()
 
 project = "SME-Identidade-Gateway-Microsservico"
 author = "SME"
-release = "1.0.0"
+release = "1.0.1"
 language = "pt_BR"
 
 extensions = [
