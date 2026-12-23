@@ -501,13 +501,17 @@ class TestAtribuirPerfilCJ:
         self,
         integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
     ) -> None:
-        """Não atribui o perfil quando a conta não existir."""
-        _, identidade, autorizacao = integracoes_cj
+        """Não consulta nem atribui o perfil quando a conta não existir."""
+        cliente, identidade, autorizacao = integracoes_cj
         identidade.obter_id_por_coresso.return_value = None
 
         with pytest.raises(ContaNaoEncontradaError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+        cliente.get.assert_not_called()
         autorizacao.atribuir_perfil.assert_not_called()
 
     @pytest.mark.parametrize(
@@ -538,7 +542,9 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_not_called()
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
         autorizacao.atribuir_perfil.assert_not_called()
 
     def test_falha_http_na_consulta_grupo(
@@ -552,7 +558,9 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_not_called()
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
         autorizacao.atribuir_perfil.assert_not_called()
 
     def test_json_invalido_na_consulta_grupo(
@@ -569,5 +577,7 @@ class TestAtribuirPerfilCJ:
         with pytest.raises(ValueError):
             services.atribuir_perfil_cj(_ID_CORESSO_CJ)
 
-        identidade.obter_id_por_coresso.assert_not_called()
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
         autorizacao.atribuir_perfil.assert_not_called()
