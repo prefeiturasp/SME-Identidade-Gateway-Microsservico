@@ -302,14 +302,14 @@ def atribuir_perfil_cj(usuario_id: UUID) -> None:
         httpx.HTTPError: Se ocorrer uma falha na consulta ao MS-Token.
         ValueError: Se o perfil Professor CJ não for identificado.
     """
-    perfil = _obter_perfil_cj()
-
     conta_id = obter_provedor_identidade().obter_id_por_coresso(
         usuario_id
     )
 
     if conta_id is None:
         raise ContaNaoEncontradaError
+
+    perfil = _obter_perfil_cj()
 
     obter_provedor_autorizacao().atribuir_perfil(
         usuario_id=conta_id,
