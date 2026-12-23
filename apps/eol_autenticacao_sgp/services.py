@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from string import Formatter
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -13,9 +14,9 @@ from django.conf import settings
 
 from apps.autenticacao import keycloak_admin
 from apps.core.api_clients import get_api_client
+from apps.core.constants import TAMANHO_SUFIXO_SENHA_PADRAO_SGP
 from apps.core.utils import (
     capturar_somente_numeros_em_string,
-    prepara_senha_padrao_sgp,
 )
 from apps.eol_autenticacao.services.clientes import obter_usuario_eol
 from apps.eol_autenticacao_sgp.constants import (
@@ -253,6 +254,40 @@ class DadosRetornoReiniciarSenhaSGP:
 
     codigo: TIPO_CODIGO_REINICIAR_SENHA_SGP
     mensagem: str | None
+
+
+def prepara_senha_padrao_sgp(identificador: str) -> str:
+    """Prepara a senha padrão do SGP para o usuário.
+
+    Args:
+        identificador: Identificador do login do usuário.
+
+    Returns:
+        Senha padrão formatada.
+    """
+    formato = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
+    if not formato:
+        raise DadosAcessoSGPError("integracao")
+
+    try:
+        partes = Formatter().parse(formato)
+        campos = [
+            (campo, especificacao, conversao)
+            for _, campo, especificacao, conversao in partes
+            if campo is not None
+        ]
+    except ValueError as erro:
+        raise DadosAcessoSGPError("integracao") from erro
+
+    if campos != [("sufixo_login", "", None)]:
+        raise DadosAcessoSGPError("integracao")
+
+    sufixo = identificador[-TAMANHO_SUFIXO_SENHA_PADRAO_SGP:].zfill(
+        TAMANHO_SUFIXO_SENHA_PADRAO_SGP
+    )
+    senha_padrao = formato.format(sufixo_login=sufixo)
+
+    return senha_padrao
 
 
 def reiniciar_senha_usuario(
