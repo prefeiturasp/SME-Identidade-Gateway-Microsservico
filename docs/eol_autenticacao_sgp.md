@@ -624,3 +624,49 @@ durante a operação, o endpoint retorna HTTP `400`:
 
 Requisições com JSON malformado recebem o tratamento padrão de
 validação do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha`
+
+Define uma nova senha permanente para uma conta ativa no Keycloak. A
+operação consulta e atualiza a conta no provedor de identidade sem
+consultar os microsserviços do EOL.
+
+### Contrato de entrada da alteração de senha
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`. Envie os campos abaixo no corpo como
+`application/x-www-form-urlencoded`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+| --- | --- | --- | --- |
+| `login` | String | Sim | Login cadastrado no Keycloak, normalmente RF ou CPF. Até 20 caracteres. Os espaços nas extremidades são removidos. |
+| `senha` | String | Sim | Nova senha definitiva com até 100 caracteres. Os espaços são preservados. |
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+Accept: application/json
+
+login=1234567&senha=Exemplo%2B2026%21
+```
+
+### Regras da alteração de senha
+
+1. O Gateway busca o login no Provedor e exige que a conta esteja ativa.
+2. O serviço rejeita a senha padrão definida, antes de gravar a nova credencial.
+3. O Provedor verifica o histórico e as demais políticas do realm ao
+   aplicar a senha definitiva.
+
+### Contrato de saída da alteração de senha
+
+| HTTP | Condição | Corpo |
+| --- | --- | --- |
+| `200 OK` | Senha alterada. | Vazio. |
+| `400 Bad Request` | Campo obrigatório ausente, vazio ou acima do limite. | Objeto JSON com uma lista de mensagens por campo inválido. |
+| `400 Bad Request` | Falha técnica, inclusive timeout. | `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."` |
+| `401 Unauthorized` | API Key ausente ou inválida. | Objeto JSON com o campo `detail`. |
+| `401 Unauthorized` | Conta ausente ou inativa. | `"Usuário ou senha incorretos."` |
+| `401 Unauthorized` | Nova senha igual à senha padrão. | `"A nova senha não pode ser uma senha padrão"` |
+| `401 Unauthorized` | Nova senha recusada pelo histórico. | `"A nova senha não pode ser uma das ultimas 5 anteriores"` |
+| `401 Unauthorized` | Nova senha recusada por outra política do realm. | `"A nova senha não atende a política de segurança."` |
