@@ -80,7 +80,7 @@ REST_FRAMEWORK = {
     ],
 }
 
-SPECTACULAR_SETTINGS = {"VERSION": "1.0.0"}
+SPECTACULAR_SETTINGS = {"VERSION": "1.0.1"}
 
 # Autenticação de serviço a serviço (mesmo padrão do ETL e esperado
 # no Token-MS): header configurável comparado a uma chave fixa.
