@@ -2,10 +2,7 @@
 
 import pytest
 
-from apps.core.utils import (
-    capturar_somente_numeros_em_string,
-    prepara_senha_padrao_sgp,
-)
+from apps.core.utils import capturar_somente_numeros_em_string
 
 
 @pytest.mark.parametrize(
@@ -21,18 +18,3 @@ from apps.core.utils import (
 def test_capturar_somente_numeros_em_string(valor: str, esperado: str) -> None:
     """Mantém apenas os dígitos, preservando zeros à esquerda."""
     assert capturar_somente_numeros_em_string(valor) == esperado
-
-
-@pytest.mark.parametrize(
-    ("complemento", "esperado"),
-    [
-        ("1234567", "Sgp4567"),
-        ("00123456789", "Sgp6789"),
-        ("1234", "Sgp1234"),
-        ("12", "Sgp12"),
-        ("", "Sgp"),
-    ],
-)
-def test_prepara_senha_padrao_sgp(complemento: str, esperado: str) -> None:
-    """Usa os quatro últimos caracteres, ou o complemento se for menor."""
-    assert prepara_senha_padrao_sgp(complemento) == esperado

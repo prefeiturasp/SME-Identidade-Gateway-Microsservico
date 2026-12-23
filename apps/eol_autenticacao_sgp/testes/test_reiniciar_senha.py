@@ -45,6 +45,12 @@ def _conta(**alteracoes: Any) -> UsuarioIdentidadeCompatibilidade:
     return UsuarioIdentidadeCompatibilidade(**dados)
 
 
+@pytest.fixture(autouse=True)
+def formato_senha_padrao(settings: Any) -> None:
+    """Fixa o formato da senha padrão, sem depender do .env local."""
+    settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = "Padrao{sufixo_login}"
+
+
 @pytest.fixture
 def provedor() -> Iterator[MagicMock]:
     """Isola o provedor de identidade usado pelo serviço."""
@@ -53,6 +59,48 @@ def provedor() -> Iterator[MagicMock]:
             _conta()
         )
         yield obter.return_value
+
+
+class TestPreparaSenhaPadraoSgp:
+    """Cobre a função prepara_senha_padrao_sgp."""
+
+    @pytest.mark.parametrize(
+        ("identificador", "esperado"),
+        [
+            ("1234567", "Padrao4567"),
+            ("00123456789", "Padrao6789"),
+            ("1234", "Padrao1234"),
+            ("12", "Padrao0012"),
+            ("", "Padrao0000"),
+        ],
+    )
+    def test_usa_sufixo_de_quatro_caracteres(
+        self, identificador: str, esperado: str
+    ) -> None:
+        """Usa os quatro últimos caracteres, completando com zeros."""
+        assert services.prepara_senha_padrao_sgp(identificador) == esperado
+
+    @pytest.mark.parametrize(
+        "formato",
+        [
+            None,
+            "",
+            "Padrao",
+            "Padrao{outro}",
+            "Padrao{sufixo_login}{sufixo_login}",
+            "Padrao{sufixo_login:>8}",
+            "Padrao{sufixo_login!r}",
+            "Padrao{sufixo_login",
+        ],
+    )
+    def test_formato_invalido_gera_erro_de_integracao(
+        self, settings: Any, formato: str | None
+    ) -> None:
+        """Rejeita formato ausente ou diferente de um único sufixo_login."""
+        settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = formato
+
+        with pytest.raises(services.DadosAcessoSGPError):
+            services.prepara_senha_padrao_sgp("1234567")
 
 
 class TestReiniciarSenhaUsuario:
@@ -76,7 +124,7 @@ class TestReiniciarSenhaUsuario:
         )
         provedor.reiniciar_senha.assert_called_once_with(
             provedor.buscar_usuario_compatibilidade.return_value,
-            "Sgp4567",
+            "Padrao4567",
             False,
         )
 
@@ -229,7 +277,7 @@ class TestCriarAcessoPeloEol:
         consultar.assert_called_once_with("00123456789", por_cpf=True)
         criar.assert_called_once_with(
             login="1234567",
-            senha="Sgp4567",
+            senha="Padrao4567",
             nome="Maria Silva",
             email=None,
             rf="1234567",
@@ -308,7 +356,7 @@ class TestCriarUsuarioSenhaTemporaria:
     def _chamar(self) -> None:
         services.criar_usuario_senha_temporaria(
             login="1234567",
-            senha="Sgp4567",
+            senha="Padrao4567",
             nome="Maria Silva",
             email=None,
             rf="1234567",
@@ -323,7 +371,7 @@ class TestCriarUsuarioSenhaTemporaria:
 
         provedor.criar_usuario.assert_called_once_with(
             login="1234567",
-            senha="Sgp4567",
+            senha="Padrao4567",
             nome="Maria Silva",
             email=None,
             rf="1234567",
