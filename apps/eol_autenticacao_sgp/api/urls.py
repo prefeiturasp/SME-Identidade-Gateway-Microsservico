@@ -9,6 +9,7 @@ from apps.eol_autenticacao_sgp.api.views import (
     DadosUsuarioView,
     PermissoesPerfilView,
     ReiniciarSenhaSGPView,
+    RemoverPerfilCJView,
     UsuarioExisteCoreSSOView,
     ValidarEmailExistenteView,
 )
@@ -53,5 +54,10 @@ urlpatterns = [
         "AtribuirPerfilCJ",
         AtribuirPerfilCJView.as_view(),
         name="eol-autenticacao-sgp-atribuir-perfil-cj",
+    ),
+    path(
+        "RemoverPerfilCJ",
+        RemoverPerfilCJView.as_view(),
+        name="eol-autenticacao-sgp-remover-perfil-cj",
     ),
 ]

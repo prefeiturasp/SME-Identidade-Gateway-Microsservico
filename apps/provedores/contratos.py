@@ -58,7 +58,7 @@ class ProvedorAutorizacao(Protocol):
         perfil: UUID,
         sistema: int = 1000,
     ) -> None:
-        """Atribua um perfil à conta quando ainda não estiver associado.
+        """Atribue um perfil à conta quando ainda não estiver associado.
 
         Args:
             usuario_id: Identificador interno da conta no provedor.
@@ -67,6 +67,24 @@ class ProvedorAutorizacao(Protocol):
 
         Raises:
             ProvedorIndisponivelError: Se a atribuição não for concluída.
+        """
+        ...
+
+    def remover_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Remove um perfil da conta quando estiver associado.
+
+        Args:
+            usuario_id: Identificador interno da conta no provedor.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema de origem.
+
+        Raises:
+            ProvedorIndisponivelError: Se a remoção não for concluída.
         """
         ...
 

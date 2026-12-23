@@ -47,6 +47,7 @@ from apps.eol_autenticacao_sgp.services import (
     alterar_email_usuario,
     atribuir_perfil_cj,
     reiniciar_senha_usuario,
+    remover_perfil_cj,
     usuario_existe_coresso,
 )
 from apps.provedores.excecoes import (
@@ -644,6 +645,91 @@ class AtribuirPerfilCJView(APIView):
 
         except Exception:
             logger.exception("Falha ao atribuir o perfil Professor CJ.")
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(status=status.HTTP_200_OK)
+
+
+class RemoverPerfilCJView(APIView):
+    """Disponibiliza a remoção do perfil Professor CJ."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, JSONLegadoParser]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        summary="Remover o perfil Professor CJ",
+        description=(
+            "Remove o perfil Professor CJ do usuário identificado "
+            "pelo UUID do CoreSSO, quando estiver vinculado."
+        ),
+        request={
+            "application/json": {
+                "type": "string",
+                "example": "996268ee-39e3-e199-a791-00155d02e799",
+            },
+            "application/json-patch+json": {
+                "type": "string",
+                "example": "996268ee-39e3-e199-a791-00155d02e799",
+            },
+        },
+        responses={
+            200: OpenApiResponse(
+                description="Perfil removido ou não vinculado.",
+            ),
+            400: OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description="Identificador inválido ou falha na remoção.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def post(self, request: Request) -> Response:
+        """Valida o identificador e removeo perfil Professor CJ.
+
+        Args:
+            request: Requisição HTTP contendo o UUID como string JSON.
+
+        Returns:
+            HTTP 200 sem corpo quando concluída a remoção,
+            ou HTTP 400 quando ocorrer uma falha.
+        """
+        dados: object = request.data
+
+        if dados is None or (
+            isinstance(dados, str) and not dados.strip()
+        ):
+            return Response(
+                "È obrigatorio informar o id do usuário",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not isinstance(dados, str):
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            usuario_id = UUID(dados.strip())
+        except ValueError:
+            return Response(
+                _ERRO_GERAL,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            remover_perfil_cj(usuario_id)
+
+        except Exception:
+            logger.exception("Falha ao remover o perfil Professor CJ.")
             return Response(
                 _ERRO_GERAL,
                 status=status.HTTP_400_BAD_REQUEST,

@@ -275,7 +275,7 @@ def prepara_senha_padrao_sgp(identificador: str) -> str:
     Returns:
         Senha padrão formatada.
     """
-    formato = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
+    formato: str | None = settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO
     if not formato:
         raise DadosAcessoSGPError("integracao")
 
@@ -500,6 +500,36 @@ def atribuir_perfil_cj(usuario_id: UUID) -> None:
     perfil = _obter_perfil_cj()
 
     obter_provedor_autorizacao().atribuir_perfil(
+        usuario_id=conta_id,
+        perfil=perfil,
+        sistema=_SISTEMA_SGP,
+    )
+
+
+def remover_perfil_cj(usuario_id: UUID) -> None:
+    """Remove o perfil Professor CJ da conta identificada pelo CoreSSO.
+
+    Args:
+        usuario_id: Identificador original do usuário no CoreSSO.
+
+    Raises:
+        ProvedorIndisponivelError: Se a consulta ou remoção falhar.
+        httpx.HTTPError: Se ocorrer uma falha na consulta ao MS-Token.
+        ValueError: Se o perfil Professor CJ não for identificado.
+    """
+    if not usuario_id.int:
+        return
+
+    conta_id = obter_provedor_identidade().obter_id_por_coresso(
+        usuario_id
+    )
+
+    if conta_id is None:
+        return
+
+    perfil = _obter_perfil_cj()
+
+    obter_provedor_autorizacao().remover_perfil(
         usuario_id=conta_id,
         perfil=perfil,
         sistema=_SISTEMA_SGP,
