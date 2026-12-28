@@ -8,6 +8,7 @@ from apps.eol_autenticacao_sgp.api.views import (
     AtribuirPerfilCJView,
     DadosAcessoSGPView,
     DadosUsuarioView,
+    ObterResumoView,
     PermissoesPerfilView,
     ReiniciarSenhaSGPView,
     RemoverPerfilCJView,
@@ -65,5 +66,10 @@ urlpatterns = [
         "AlterarSenha",
         AlterarSenhaSGPView.as_view(),
         name="eol-autenticacao-sgp-alterar-senha",
+    ),
+    path(
+        "<str:login>/obter/resumo",
+        ObterResumoView.as_view(),
+        name="eol-autenticacao-sgp-obter-resumo",
     ),
 ]

@@ -305,13 +305,29 @@ def reiniciar_senha_usuario(
 ) -> DadosRetornoReiniciarSenhaSGP:
     """Reinicia a senha padrão SGP de um usuário existente.
 
-    Buscando usuário por login, podendo ser RF ou CPF.
+    Para contas existentes, usa o RF cadastrado ou o CPF quando ele coincide
+    com o login e a conta não tem RF. Se a conta estiver ausente, tenta
+    provisioná-la com os dados do EOL.
 
     Args:
-        login: Login cadastrado do usuário.
+        login: RF ou CPF usado como login. A consulta utiliza seus dígitos.
+
+    Returns:
+        Resultado com código de sucesso e o RF normalizado, ou mensagem
+        nula se a consulta for por CPF. Se o cadastro estiver ausente
+        no provedor e no EOL, devolve o código e a mensagem de usuário
+        não encontrado.
 
     Raises:
-        ProvedorIndisponivelError: Se a operação não puder ser concluída.
+        DadosAcessoSGPError: Se o login for inválido, faltarem dados no
+            cadastro ou na configuração, ou houver falha ao provisionar
+            a conta ou reiniciar a senha.
+        ProvedorIndisponivelError: Se falhar a obtenção do provedor ou a
+            busca inicial da conta.
+        TempoLimiteConsultaError: Se a busca de cadastro no EOL exceder
+            o tempo limite.
+        ConsultaServicoError: Se a consulta ao EOL falhar ou devolver
+            dados inválidos.
     """
     provedor = obter_provedor_identidade()
     identificador = capturar_somente_numeros_em_string(login)
@@ -328,10 +344,13 @@ def reiniciar_senha_usuario(
             identificador, False
         )
 
-    if not conta.rf or not conta.cpf or not conta.nome:
+    rf_ou_cpf = conta.rf
+    if not rf_ou_cpf and eh_cpf and conta.cpf == identificador:
+        rf_ou_cpf = conta.cpf
+
+    if not rf_ou_cpf or not conta.cpf or not conta.nome:
         raise DadosAcessoSGPError("integracao")
 
-    rf_ou_cpf = conta.rf if conta.rf else conta.cpf
     senha_padrao = prepara_senha_padrao_sgp(rf_ou_cpf)
 
     try:
@@ -520,9 +539,7 @@ def remover_perfil_cj(usuario_id: UUID) -> None:
     if not usuario_id.int:
         return
 
-    conta_id = obter_provedor_identidade().obter_id_por_coresso(
-        usuario_id
-    )
+    conta_id = obter_provedor_identidade().obter_id_por_coresso(usuario_id)
 
     if conta_id is None:
         return
