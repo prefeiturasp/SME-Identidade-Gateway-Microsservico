@@ -134,6 +134,10 @@ _SERVICO_ATRIBUICAO_CJ = (
     "apps.eol_autenticacao_sgp.api.views.atribuir_perfil_cj"
 )
 
+_SERVICO_REMOCAO_CJ = (
+    "apps.eol_autenticacao_sgp.api.views.remover_perfil_cj"
+)
+
 
 def _url_validar_email_existente_sgp(
     login: str = "1234567",
@@ -1843,3 +1847,106 @@ class TestAtribuirPerfilCJView:
         assert "200" in operacao["responses"]
         assert "400" in operacao["responses"]
         assert "401" in operacao["responses"]
+
+
+class TestRemoverPerfilCJView:
+    """Valida o contrato HTTP da remoção do perfil Professor CJ."""
+
+    @pytest.mark.parametrize(
+        "usuario_id",
+        [
+            _ID_USUARIO_CJ,
+            _ID_USUARIO_CJ.upper(),
+            str(UUID(int=0)),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            "application/json",
+            "application/json-patch+json",
+        ],
+    )
+    def test_remove_perfil_com_sucesso(
+        self,
+        cliente: APIClient,
+        usuario_id: str,
+        content_type: str,
+    ) -> None:
+        """Retorna HTTP 200 sem corpo após concluir a operação."""
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type=content_type,
+            )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        servico.assert_called_once_with(UUID(usuario_id))
+
+    @pytest.mark.parametrize(
+        ("usuario_id", "mensagem"),
+        [
+            ("", "È obrigatorio informar o id do usuário"),
+            ("   ", "È obrigatorio informar o id do usuário"),
+            (None, "È obrigatorio informar o id do usuário"),
+            ("guid-invalido", _ERRO_GERAL),
+            ({"usuarioId": _ID_USUARIO_CJ}, _ERRO_GERAL),
+        ],
+    )
+    def test_identificador_invalido(
+        self,
+        cliente: APIClient,
+        usuario_id: object,
+        mensagem: str,
+    ) -> None:
+        """Preserva as mensagens de validação do endpoint."""
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == mensagem
+
+        servico.assert_not_called()
+
+    def test_falha_inesperada(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem geral quando a integração falhar."""
+        with patch(
+            _SERVICO_REMOCAO_CJ,
+            side_effect=RuntimeError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_GERAL
+
+    def test_api_key_ausente(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Impede a remoção sem autenticação."""
+        cliente.credentials()
+
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
+
+        servico.assert_not_called()

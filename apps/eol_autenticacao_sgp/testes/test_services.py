@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 from uuid import UUID
 
 import httpx
@@ -581,3 +581,73 @@ class TestAtribuirPerfilCJ:
             _ID_CORESSO_CJ
         )
         autorizacao.atribuir_perfil.assert_not_called()
+
+
+class TestRemoverPerfilCJ:
+    """Valida a orquestração da remoção do perfil Professor CJ."""
+
+    def test_remove_perfil_cj(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Localize a conta antes de consultar e remover o perfil."""
+        cliente, identidade, autorizacao = integracoes_cj
+
+        chamadas = MagicMock()
+        chamadas.attach_mock(
+            identidade.obter_id_por_coresso,
+            "obter_id_por_coresso",
+        )
+        chamadas.attach_mock(cliente.get, "consultar_perfil")
+        chamadas.attach_mock(
+            autorizacao.remover_perfil,
+            "remover_perfil",
+        )
+
+        services.remover_perfil_cj(_ID_CORESSO_CJ)
+
+        assert chamadas.mock_calls == [
+            call.obter_id_por_coresso(_ID_CORESSO_CJ),
+            call.consultar_perfil(
+                "/identidade-token/api/v1/autorizacao-sgp/grupos/",
+                params={"id": 7},
+            ),
+            call.remover_perfil(
+                usuario_id="conta-1",
+                perfil=_GUID_PERFIL_CJ,
+                sistema=1000,
+            ),
+        ]
+
+        autorizacao.atribuir_perfil.assert_not_called()
+
+    def test_usuario_nao_encontrado(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Conclue a operação sem consultar o perfil quando não há conta."""
+        cliente, identidade, autorizacao = integracoes_cj
+
+        identidade.obter_id_por_coresso.return_value = None
+
+        services.remover_perfil_cj(_ID_CORESSO_CJ)
+
+        identidade.obter_id_por_coresso.assert_called_once_with(
+            _ID_CORESSO_CJ
+        )
+
+        cliente.get.assert_not_called()
+        autorizacao.remover_perfil.assert_not_called()
+
+    def test_identificador_zerado(
+        self,
+        integracoes_cj: tuple[MagicMock, MagicMock, MagicMock],
+    ) -> None:
+        """Conclue a operação sem realizar consultas para UUID zerado."""
+        cliente, identidade, autorizacao = integracoes_cj
+
+        services.remover_perfil_cj(UUID(int=0))
+
+        cliente.get.assert_not_called()
+        identidade.obter_id_por_coresso.assert_not_called()
+        autorizacao.remover_perfil.assert_not_called()
