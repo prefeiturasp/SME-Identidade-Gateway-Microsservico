@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal
 
+import httpx
 from django.conf import settings
 
 from apps.core.http_client import ServiceClient
@@ -17,6 +18,62 @@ DomainName = Literal[
 ]
 
 _CLIENTS: dict[DomainName, ServiceClient] = {}
+
+
+class ConsultaServicoError(Exception):
+    """A dependência falhou ou retornou uma resposta incompatível."""
+
+
+class TempoLimiteConsultaError(ConsultaServicoError):
+    """A consulta ao microsserviço excedeu o tempo limite."""
+
+
+def consultar(
+    dominio: DomainName,
+    caminho: str,
+    params: dict[str, str | int | list[int]],
+) -> httpx.Response:
+    """Executa uma consulta GET pelo cliente HTTP do domínio.
+
+    Args:
+        dominio: Domínio que identifica o microsserviço de destino.
+        caminho: Caminho relativo ou URL da API consultada.
+        params: Parâmetros enviados na query string da requisição.
+
+    Returns:
+        Resposta HTTP do microsserviço, com o status e o corpo recebidos.
+
+    Raises:
+        TempoLimiteConsultaError: Se a consulta exceder o tempo limite.
+        ConsultaServicoError: Se houver outra falha de comunicação ou a
+            URL da consulta for inválida.
+    """
+    try:
+        return get_api_client(dominio).get(caminho, params=params)
+    except httpx.TimeoutException as erro:
+        raise TempoLimiteConsultaError(dominio) from erro
+    except (httpx.HTTPError, httpx.InvalidURL) as erro:
+        raise ConsultaServicoError(dominio) from erro
+
+
+def ler_json(resposta: httpx.Response, dominio: DomainName) -> object:
+    """Decodifica o corpo JSON recebido do microsserviço.
+
+    Args:
+        resposta: Resposta HTTP cujo corpo será decodificado.
+        dominio: Domínio da dependência, usado para identificar a origem
+            de uma falha na leitura.
+
+    Returns:
+        Valor JSON convertido para o tipo correspondente em Python.
+
+    Raises:
+        ConsultaServicoError: Se o corpo da resposta não for JSON válido.
+    """
+    try:
+        return resposta.json()
+    except ValueError as erro:
+        raise ConsultaServicoError(dominio) from erro
 
 
 def get_api_client(domain: DomainName) -> ServiceClient:

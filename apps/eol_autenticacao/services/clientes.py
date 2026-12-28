@@ -7,7 +7,14 @@ from urllib.parse import quote, urlsplit
 import httpx
 from django.conf import settings
 
-from apps.core.api_clients import DomainName, get_api_client
+from apps.core.api_clients import (
+    ConsultaServicoError,
+    consultar,
+    ler_json,
+)
+from apps.core.api_clients import (
+    TempoLimiteConsultaError as TempoLimiteConsultaError,
+)
 
 _BUSCAR_USUARIO_EOL = "/api/v1/professores/servidores/buscar-usuario-eol/"
 _FORMATO_CPF = re.compile(r"\d{11}", re.ASCII)
@@ -21,36 +28,6 @@ class DadosUsuarioEol:
     rf: str | None
     cpf: str | None
     nome: str | None
-
-
-class ConsultaServicoError(Exception):
-    """A dependência falhou ou retornou uma resposta incompatível."""
-
-
-class TempoLimiteConsultaError(ConsultaServicoError):
-    """A consulta ao microsserviço excedeu o tempo limite."""
-
-
-def _consultar(
-    dominio: DomainName,
-    caminho: str,
-    params: dict[str, str | int | list[int]],
-) -> httpx.Response:
-    """Executa a consulta e converte falhas de transporte."""
-    try:
-        return get_api_client(dominio).get(caminho, params=params)
-    except httpx.TimeoutException as erro:
-        raise TempoLimiteConsultaError(dominio) from erro
-    except (httpx.HTTPError, httpx.InvalidURL) as erro:
-        raise ConsultaServicoError(dominio) from erro
-
-
-def _ler_json(resposta: httpx.Response, dominio: DomainName) -> object:
-    """Lê o corpo JSON recebido da dependência."""
-    try:
-        return resposta.json()
-    except ValueError as erro:
-        raise ConsultaServicoError(dominio) from erro
 
 
 def _eh_inteiro_json(valor: object) -> bool:
@@ -76,7 +53,7 @@ def _texto_usuario_eol(valor: object) -> str:
 
 def _ler_usuario_eol(resposta: httpx.Response) -> DadosUsuarioEol:
     """Valida e normaliza os campos do cadastro retornado pelo EOL."""
-    dados = _ler_json(resposta, "professores")
+    dados = ler_json(resposta, "professores")
     if not isinstance(dados, dict):
         raise ConsultaServicoError("professores")
 
@@ -114,7 +91,7 @@ def obter_usuario_eol(
     if parametro is None:
         return None
 
-    resposta = _consultar(
+    resposta = consultar(
         "professores", _BUSCAR_USUARIO_EOL, {parametro: identificador}
     )
     if resposta.status_code == 204:
@@ -153,13 +130,13 @@ def possui_contrato_externo_ativo(
         return False
 
     caminho = f"/api/v1/funcionarios/{cpf}/contratos-externos-ativos/"
-    resposta = _consultar(
+    resposta = consultar(
         "professores", caminho, {"cd_funcao_externa": funcoes_externas}
     )
     if resposta.status_code != 200:
         raise ConsultaServicoError("professores")
 
-    contratos = _ler_json(resposta, "professores")
+    contratos = ler_json(resposta, "professores")
     if not isinstance(contratos, list) or any(
         not isinstance(contrato, dict)
         or contrato.get("cpf") != cpf
@@ -195,10 +172,10 @@ def possui_perfil_no_sistema(usuario_id: str, sistema_id: int) -> bool:
         else "/identidade-token/api/v1"
     )
     caminho = f"{prefixo}/perfis/{quote(usuario_id, safe='')}/"
-    resposta = _consultar("token", caminho, {"sistema_id": sistema_id})
+    resposta = consultar("token", caminho, {"sistema_id": sistema_id})
     if resposta.status_code not in (200, 400):
         raise ConsultaServicoError("token")
-    dados = _ler_json(resposta, "token")
+    dados = ler_json(resposta, "token")
     if not isinstance(dados, dict):
         raise ConsultaServicoError("token")
     if resposta.status_code == 400:
@@ -229,12 +206,12 @@ def obter_funcoes_externas() -> list[int]:
     """
     url = f"{settings.TOKEN_MS_URL}/api/v1/autorizacao-sgp/grupos-funcoes-externas/"  # noqa: E501
 
-    resposta = _consultar("token", url, {})
+    resposta = consultar("token", url, {})
 
     if resposta.status_code != 200:
         raise ConsultaServicoError("token")
 
-    dados = _ler_json(resposta, "token")
+    dados = ler_json(resposta, "token")
 
     if not isinstance(dados, list) or any(
         not isinstance(item, dict)
