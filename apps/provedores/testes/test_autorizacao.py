@@ -271,6 +271,14 @@ class TestAtribuicaoPerfilKeycloak(SimpleTestCase):
                 perfil=PERFIL,
             )
 
+    def remover(self) -> None:
+        """Executa a remoção com o cliente administrativo simulado."""
+        with patch(FABRICA, return_value=self.admin):
+            ProvedorAutorizacaoKeycloak().remover_perfil(
+                usuario_id="conta-1",
+                perfil=PERFIL,
+            )
+
     def test_atribui_perfil(self) -> None:
         """Atribui exclusivamente a role correspondente ao perfil."""
         self.admin.get_clients.return_value += [
@@ -372,3 +380,49 @@ class TestAtribuicaoPerfilKeycloak(SimpleTestCase):
 
         with self.assertRaises(ProvedorIndisponivelError):
             self.atribuir()
+
+    def test_remove_perfil(self) -> None:
+        """Remove exclusivamente a role correspondente ao perfil."""
+        self.admin.get_client_roles_of_user.return_value = [
+            {"id": "role-cj"},
+            {"id": "outra-role"},
+        ]
+
+        self.remover()
+
+        self.admin.delete_client_roles_of_user.assert_called_once_with(
+            "conta-1",
+            "client-1",
+            [
+                {
+                    "id": "role-cj",
+                    "name": "Professor_CJ",
+                }
+            ],
+        )
+
+        self.admin.assign_client_role.assert_not_called()
+
+    def test_perfil_nao_atribuido(self) -> None:
+        """Não realiza alterações quando a role não estiver vinculada."""
+        self.admin.get_client_roles_of_user.return_value = [
+            {"id": "outra-role"},
+        ]
+
+        self.remover()
+
+        self.admin.delete_client_roles_of_user.assert_not_called()
+        self.admin.assign_client_role.assert_not_called()
+
+    def test_falha_na_remocao(self) -> None:
+        """Traduz uma falha técnica durante a remoção."""
+        self.admin.get_client_roles_of_user.return_value = [
+            {"id": "role-cj"},
+        ]
+
+        self.admin.delete_client_roles_of_user.side_effect = KeycloakError(
+            response_code=503,
+        )
+
+        with self.assertRaises(ProvedorIndisponivelError):
+            self.remover()

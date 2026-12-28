@@ -164,7 +164,7 @@ class ProvedorAutorizacaoKeycloak:
         perfil: UUID,
         sistema: int = 1000,
     ) -> None:
-        """Atribui uma client role à conta quando ainda não estiver vinculada.
+        """Atribui uma client role quando ainda não estiver vinculada.
 
         Args:
             usuario_id: Identificador interno da conta no Keycloak.
@@ -172,8 +172,59 @@ class ProvedorAutorizacaoKeycloak:
             sistema: Código do sistema de origem.
 
         Raises:
+            ProvedorIndisponivelError: Se a atribuição falhar.
+        """
+        self._alterar_vinculo_perfil(
+            usuario_id,
+            perfil,
+            sistema,
+            atribuir=True,
+        )
+
+
+    def remover_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Remove uma client role quando estiver vinculada à conta.
+
+        Args:
+            usuario_id: Identificador interno da conta no Keycloak.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema de origem.
+
+        Raises:
+            ProvedorIndisponivelError: Se a remoção falhar.
+        """
+        self._alterar_vinculo_perfil(
+            usuario_id,
+            perfil,
+            sistema,
+            atribuir=False,
+        )
+
+
+    def _alterar_vinculo_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int,
+        *,
+        atribuir: bool,
+    ) -> None:
+        """Altera o vínculo entre uma conta e uma client role.
+
+        Args:
+            usuario_id: Identificador interno da conta no Keycloak.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema de origem.
+            atribuir: Indica se o perfil deve ser atribuído ou removido.
+
+        Raises:
             ProvedorIndisponivelError: Se o client ou a role não forem
-                identificados de forma única, ou se a atribuição falhar.
+                identificados de forma única, ou se a operação falhar.
         """
         sufixo = (
             (settings.KEYCLOAK_SUFIXO_CLIENT or "prod")
@@ -220,22 +271,29 @@ class ProvedorAutorizacaoKeycloak:
                 client_id,
             )
 
-            if any(
+            possui_perfil = any(
                 atribuida["id"] == role["id"]
                 for atribuida in roles_atribuidas
-            ):
+            )
+
+            if possui_perfil == atribuir:
                 return
 
-            admin.assign_client_role(
-                usuario_id,
-                client_id,
-                [
-                    {
-                        "id": role["id"],
-                        "name": role["name"],
-                    }
-                ],
-            )
+            payload = [
+                {
+                    "id": role["id"],
+                    "name": role["name"],
+                }
+            ]
+
+            if atribuir:
+                admin.assign_client_role(usuario_id, client_id, payload)
+            else:
+                admin.delete_client_roles_of_user(
+                    usuario_id,
+                    client_id,
+                    payload,
+                )
 
         except (
             KeycloakError,

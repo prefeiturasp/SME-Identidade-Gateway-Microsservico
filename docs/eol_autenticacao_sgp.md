@@ -458,7 +458,7 @@ um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os
 dados caso exista e assim ser criado um novo usuário (primeiro acesso). Nos dois casos será 
 utilizando a senha padrão do legado.
 
-### Contrato de entrada da consulta de existência
+### Contrato de entrada da reinicialização de senha
 
 A requisição deve ser autenticada pela API Key do Gateway, utilizando
 o header definido pela configuração `API_KEY_HEADER`.
@@ -483,7 +483,7 @@ Content-Type: application/x-www-form-urlencoded
 login=1234567
 ```
 
-### Fluxo da consulta de existência
+### Fluxo da reinicialização de senha
 
 1. Autenticar a requisição pela API Key do Gateway.
 2. Validar o login informado.
@@ -498,7 +498,7 @@ com a senha no padrão legado.
 retorna com valor quando o login é com `rf`.
 9. Retornar HTTP 400 com mensagem.
 
-### Contrato de saída da consulta de existência
+### Contrato de saída da reinicialização de senha
 
 O resultado da consulta é representado exclusivamente pelo código
 de status HTTP quando a operação é concluída.
@@ -533,7 +533,7 @@ HTTP/1.1 200 OK
 }
 ```
 
-#### Exemplo de usuário não encontrado
+#### Exemplo de usuário não encontrado na reinicialização de senha
 
 ```http
 HTTP/1.1 400 Bad Request
@@ -543,7 +543,7 @@ HTTP/1.1 400 Bad Request
 "Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 ```
 
-#### Exemplo de login não informado
+#### Exemplo de login não informado na reinicialização de senha
 
 ```http
 HTTP/1.1 400 Bad Request
@@ -624,6 +624,60 @@ durante a operação, o endpoint retorna HTTP `400`:
 
 Requisições com JSON malformado recebem o tratamento padrão de
 validação do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/RemoverPerfilCJ`
+
+Disponibiliza a remoção do perfil Professor CJ da conta identificada
+pelo UUID do CoreSSO. A operação remove exclusivamente o vínculo
+do usuário com a client role correspondente ao perfil no Keycloak.
+
+### Requisição de remoção do perfil CJ
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/RemoverPerfilCJ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+"996268ee-39e3-e199-a791-00155d02e799"
+```
+
+O corpo da requisição deve conter uma string JSON representando
+o UUID original do usuário no CoreSSO, disponibilizado no
+atributo `id_coresso` da conta no Keycloak.
+
+O identificador pode ser informado em maiúsculas ou minúsculas.
+
+A rota é protegida pela API Key padrão do Gateway.
+
+### Respostas da remoção do perfil CJ
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Perfil removido, perfil não vinculado, usuário inexistente ou UUID zerado. Resposta sem corpo. |
+| `400 Bad Request` | Identificador não informado, inválido ou falha durante a consulta ou remoção do perfil. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `415 Unsupported Media Type` | Tipo de conteúdo não suportado. |
+
+#### Identificador obrigatório na remoção
+
+Quando o identificador estiver vazio ou contiver somente espaços,
+o endpoint retorna HTTP `400`:
+
+```json
+"È obrigatorio informar o id do usuário"
+```
+
+#### Identificador inválido ou falha na remoção
+
+Quando o identificador possuir formato inválido ou ocorrer uma
+falha durante a operação, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+Requisições com JSON malformado recebem o tratamento padrão
+de validação do Gateway.
 
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha`
 
