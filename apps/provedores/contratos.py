@@ -250,10 +250,10 @@ class ProvedorIdentidade(Protocol):
         self,
         *,
         login: str,
-        senha: str,
+        senha: str | None,
         nome: str,
         email: str | None,
-        rf: str,
+        rf: str | None,
         cpf: str,
         com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
@@ -261,11 +261,13 @@ class ProvedorIdentidade(Protocol):
 
         Args:
             login: Login desejado para a conta.
-            senha: Senha inicial da conta.
+            senha: Senha inicial. Use None para criar a conta sem senha.
             nome: Nome completo do usuário.
             email: Endereço cadastrado, quando disponível.
-            rf: Registro funcional confirmado no EOL.
+            rf: Registro funcional confirmado no EOL, ou None para uma
+                conta externa sem RF.
             cpf: CPF confirmado no EOL.
+            com_senha_temporaria: Indica se a senha fornecida é temporária.
 
         Returns:
             Conta criada com identificador de compatibilidade persistido.
