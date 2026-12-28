@@ -8,7 +8,7 @@ from django.test import SimpleTestCase, override_settings
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.test import APIClient
 
-from apps.eol_autenticacao_sgp.services import (
+from apps.eol_autenticacao_sgp.services.autenticacao_sgp import (
     ConsultaPermissoesPerfilError,
     ServicoPermissoesPerfil,
 )
@@ -17,7 +17,7 @@ from apps.provedores.excecoes import ProvedorIndisponivelError
 PERFIL = UUID("aaaaaaaa-0000-0000-0000-000000000001")
 BASE = "/identidade-gateway/api/v1/eol-autenticacao-sgp/"
 URL = f"{BASE}CarregarPermissoesPorPerfil/{PERFIL}"
-CLIENTE = "apps.eol_autenticacao_sgp.services.get_api_client"
+CLIENTE = "apps.eol_autenticacao_sgp.services.autenticacao_sgp.get_api_client"
 ACESSOS = [
     {
         "recurso": {
@@ -42,7 +42,7 @@ class TestPermissoesPerfil(SimpleTestCase):
         self.provedor = Mock()
         self.provedor.consultar.return_value = ACESSOS
         substituto = patch(
-            "apps.eol_autenticacao_sgp.services.obter_provedor_autorizacao",
+            "apps.eol_autenticacao_sgp.services.autenticacao_sgp.obter_provedor_autorizacao",
             return_value=self.provedor,
         )
         substituto.start()

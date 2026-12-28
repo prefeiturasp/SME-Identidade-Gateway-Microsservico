@@ -453,7 +453,8 @@ HTTP `400 Bad Request`
 ## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/ReiniciarSenha`
 
 O endpoint valida a existência do usuário no keycloak, ativa o usuário se estiver desativado 
-e realiza o reinicialização da senha. Caso o usuário não esteja na base do keycloak, é realizado um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os 
+e realiza o reinicialização da senha. Caso o usuário não esteja na base do keycloak, é realizado 
+um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os 
 dados caso exista e assim ser criado um novo usuário (primeiro acesso). Nos dois casos será 
 utilizando a senha padrão do legado.
 
@@ -489,13 +490,13 @@ login=1234567
 3. Obter o provedor de identidade configurado.
 4. Consultar a conta pelo login no Keycloak.
 5. Se existir, verifica se está desativado, se sim, ativa.
-5. E reinicia a senha no padrão legado.
-6. Caso não exista, busca os dados via endpoint `buscar-usuario-eol`
+6. E reinicia a senha no padrão legado.
+7. Caso não exista, busca os dados via endpoint `buscar-usuario-eol`
 no `MS-Professores`, caso exista, cria um usuário de primeiro acesso
 com a senha no padrão legado.
-5. Retornar HTTP 200 com o `codigoRf=null`, caso o login seja `cpf` e 
+8. Retornar HTTP 200 com o `codigoRf=null`, caso o login seja `cpf` e 
 retorna com valor quando o login é com `rf`.
-6. Retornar HTTP 404 com mensagem `Usuário não encontrado` quando a conta não for encontrada.
+9. Retornar HTTP 400 com mensagem.
 
 ### Contrato de saída da reinicialização de senha
 
@@ -507,7 +508,6 @@ de status HTTP quando a operação é concluída.
 | `200 OK` | Usuário encontrado, com o `codigoRf` com resultado quando `login` é um rf. |
 | `400 Bad Request` | Login inválido ou falha na consulta. |
 | `401 Unauthorized` | API Key ausente ou inválida. |
-| `404 Not Found` | Usuário não encontrado, com uma mensagem `"Usuário não encontrado"`. |
 
 #### Exemplo de operação realizada com sucesso e com login sendo RF
 
@@ -536,11 +536,11 @@ HTTP/1.1 200 OK
 #### Exemplo de usuário não encontrado na reinicialização de senha
 
 ```http
-HTTP/1.1 404 Not Found
+HTTP/1.1 400 Bad Request
 ```
 
 ```json
-"Usuário não encontrado"
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
 ```
 
 #### Exemplo de login não informado na reinicialização de senha
@@ -678,3 +678,49 @@ falha durante a operação, o endpoint retorna HTTP `400`:
 
 Requisições com JSON malformado recebem o tratamento padrão
 de validação do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha`
+
+Define uma nova senha permanente para uma conta ativa no Keycloak. A
+operação consulta e atualiza a conta no provedor de identidade sem
+consultar os microsserviços do EOL.
+
+### Contrato de entrada da alteração de senha
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`. Envie os campos abaixo no corpo como
+`application/x-www-form-urlencoded`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+| --- | --- | --- | --- |
+| `login` | String | Sim | Login cadastrado no Provedor, normalmente RF ou CPF. Até 20 caracteres. Os espaços nas extremidades são removidos. |
+| `senha` | String | Sim | Nova senha definitiva com até 100 caracteres. Os espaços são preservados. |
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+Accept: application/json
+
+login=1234567&senha=Exemplo%2B2026%21
+```
+
+### Regras da alteração de senha
+
+1. O Gateway busca o login no Provedor e exige que a conta esteja ativa.
+2. O serviço rejeita a senha padrão definida, antes de gravar a nova credencial.
+3. O Provedor verifica o histórico e as demais políticas do realm ao
+   aplicar a senha definitiva.
+
+### Contrato de saída da alteração de senha
+
+| HTTP | Condição | Corpo |
+| --- | --- | --- |
+| `200 OK` | Senha alterada. | Vazio. |
+| `400 Bad Request` | Campo obrigatório ausente, vazio ou acima do limite. | Objeto JSON com uma lista de mensagens por campo inválido. |
+| `400 Bad Request` | Falha técnica, inclusive timeout. | `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."` |
+| `401 Unauthorized` | API Key ausente ou inválida. | Objeto JSON com o campo `detail`. |
+| `401 Unauthorized` | Conta ausente ou inativa. | `"Usuário ou senha incorretos."` |
+| `401 Unauthorized` | Nova senha igual à senha padrão. | `"A nova senha não pode ser uma senha padrão"` |
+| `401 Unauthorized` | Nova senha recusada pelo histórico. | `"A nova senha não pode ser uma das ultimas 5 anteriores"` |
+| `401 Unauthorized` | Nova senha recusada por outra política do realm. | `"A nova senha não atende a política de segurança."` |
