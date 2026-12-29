@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, call, patch
 import httpx
 import pytest
 from django.test import override_settings
+from keycloak.exceptions import KeycloakPostError
 
 from apps.autenticacao import keycloak_admin
 from apps.eol_autenticacao.services import autenticao_externa as servico
@@ -425,6 +426,24 @@ class TestValidarSenhaExterna:
             pytest.raises(servico.CredenciaisExternasInvalidasError),
         ):
             servico._validar_senha_externa("1234567", "senha")
+
+    def test_preserva_timeout_na_causa_da_falha_tecnica(self) -> None:
+        """Mantém a exceção original para diagnóstico do fluxo externo."""
+        timeout = KeycloakPostError("conteudo-privado", 504)
+        with (
+            patch.object(keycloak_admin, "obter_admin_keycloak") as admin,
+            patch.object(keycloak_admin, "obter_openid_keycloak") as oidc,
+            pytest.raises(servico.ConsultaKeycloakExternaError) as falha,
+        ):
+            admin.return_value.get_users.return_value = [{"username": "teste"}]
+            oidc.return_value.token.side_effect = timeout
+            servico._validar_senha_externa("teste", "senha")
+
+        assert isinstance(
+            falha.value.__cause__, keycloak_admin.EmissaoTokenError
+        )
+        assert falha.value.__cause__.__cause__ is timeout
+        assert "conteudo-privado" not in str(falha.value)
 
     def test_erro_desconhecido_e_falha_tecnica(self) -> None:
         """Não classifica falhas técnicas como senha incorreta."""

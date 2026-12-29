@@ -24,6 +24,7 @@ from jwcrypto.jwt import JWTExpired
 from keycloak import KeycloakOpenID
 from keycloak.exceptions import (
     KeycloakAuthenticationError,
+    KeycloakError,
     KeycloakPostError,
 )
 
@@ -288,6 +289,31 @@ def decodificar_claims_token(token: str) -> dict[str, Any]:
         return {}
 
 
+class EmissaoTokenError(Exception):
+    """A emissão do token falhou antes de produzir uma resposta válida."""
+
+
+def _credenciais_rejeitadas(erro: Exception) -> bool:
+    """Reconhece uma recusa de credenciais no grant de senha.
+
+    Args:
+        erro: Falha da operação de emissão do token.
+
+    Returns:
+        Verdadeiro somente para a recusa OAuth de credenciais do usuário.
+    """
+    if not isinstance(erro, KeycloakError) or erro.response_code not in (
+        400,
+        401,
+    ):
+        return False
+    try:
+        dados = json.loads(erro.response_body or b"{}")
+    except ValueError:
+        return False
+    return isinstance(dados, dict) and dados.get("error") == "invalid_grant"
+
+
 def autenticar(login: str, senha: str) -> dict[str, Any]:
     """Autentica um usuário no Keycloak via OpenID Connect.
 
@@ -309,8 +335,11 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
         ``email``, ``ativo``, ``cpf`` e ``rf``.
         Inclui também ``roles`` e os tokens de autenticação
         (``access_token``, ``refresh_token`` e ``expires_in``).
-        Em caso de falha, retorna ``autenticado=False`` e ``erro``
-        com o motivo.
+        Retorna ``autenticado=False`` para usuário ausente ou recusado.
+
+    Raises:
+        KeycloakError: Se a consulta da conta falhar.
+        EmissaoTokenError: Se a emissão falhar por motivo técnico.
     """
     admin = obter_admin_keycloak()
     conta = buscar_usuario_por_login(admin, login)
@@ -322,7 +351,12 @@ def autenticar(login: str, senha: str) -> dict[str, Any]:
     try:
         token = kc_openid.token(conta.get("username", login), senha)
     except Exception as exc:
-        return {"autenticado": False, "erro": str(exc)}
+        if _credenciais_rejeitadas(exc):
+            return {"autenticado": False, "erro": str(exc)}
+        raise EmissaoTokenError from exc
+
+    if not isinstance(token, dict):
+        raise EmissaoTokenError
 
     atributos = conta.get("attributes", {})
     nome = " ".join(

@@ -5,6 +5,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, override_settings
+from keycloak.exceptions import KeycloakPostError
 
 from apps.autenticacao import keycloak_admin
 
@@ -318,7 +319,11 @@ class TestAutenticar:
         mock_obter_admin.return_value = admin
 
         mock_kc_openid = MagicMock()
-        mock_kc_openid.token.side_effect = Exception("invalid_grant")
+        mock_kc_openid.token.side_effect = KeycloakPostError(
+            "invalid_grant",
+            response_code=400,
+            response_body=b'{"error":"invalid_grant"}',
+        )
         with patch("keycloak.KeycloakOpenID", return_value=mock_kc_openid):
             resultado = keycloak_admin.autenticar("1234567", "senha-errada")
 
