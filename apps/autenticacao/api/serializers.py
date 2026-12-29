@@ -7,8 +7,6 @@ para o roteamento ao SME-Identidade-Token-Microsservico enquanto
 este último está em desenvolvimento.
 """
 
-from typing import Any
-
 from rest_framework import serializers
 
 _AJUDA_LOGIN = "RF, CPF ou login do usuário."
@@ -52,24 +50,6 @@ class LoginRequestSerializer(serializers.Serializer):
         trim_whitespace=False,
         help_text="Senha do usuário, incluindo eventuais espaços.",
     )
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Rejeita apenas o par de exemplo gerado pelo Swagger.
-
-        Args:
-            attrs: Credenciais já validadas por campo.
-
-        Returns:
-            Credenciais para autenticação.
-
-        Raises:
-            serializers.ValidationError: Se o exemplo não foi preenchido.
-        """
-        if attrs["login"] == "string" and attrs["senha"] == "string":
-            raise serializers.ValidationError(
-                "Substitua os valores de exemplo pelo login e pela senha."
-            )
-        return attrs
 
 
 class LogoutRequestSerializer(serializers.Serializer):

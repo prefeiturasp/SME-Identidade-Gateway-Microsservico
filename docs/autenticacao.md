@@ -29,8 +29,8 @@ conta e os tokens OIDC.
 
 Envie `login` e `senha` como texto. O Gateway remove espaços nas extremidades
 do login e preserva a senha exatamente como digitada. Campos ausentes, nulos,
-vazios ou só com espaços e o par de exemplo `string`/`string` são recusados
-antes da consulta ao Keycloak. A validação se aplica apenas ao login nativo.
+vazios ou só com espaços são recusados antes da consulta ao Keycloak.
+A validação se aplica apenas ao login nativo.
 
 ```json
 // POST /login/
@@ -82,7 +82,7 @@ requested client`).
 | Situação | Status |
 |---|---|
 | Login não encontrado no Keycloak | `204 No Content` (sem corpo) |
-| Entrada inválida no login | `400` com erros por campo ou `non_field_errors` |
+| Entrada inválida no login | `400` com erros por campo |
 | Credenciais recusadas pelo Keycloak (`invalid_grant`) | `401` com mensagem genérica |
 | Falha técnica do provedor ou tokens ausentes no login | `502` |
 | Timeout na consulta da conta ou na emissão dos tokens | `504` |

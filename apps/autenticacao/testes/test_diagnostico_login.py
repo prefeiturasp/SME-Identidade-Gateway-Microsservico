@@ -43,7 +43,7 @@ def _login(corpo: dict[str, Any]) -> "_MonkeyPatchedResponse":
     "corpo",
     [
         {},
-        {"login": "string", "senha": "string"},
+        {"login": "", "senha": ""},
         {"login": " ", "senha": "preenchida"},
         {"login": "teste", "senha": "  "},
         {"login": 123, "senha": "teste"},
@@ -52,7 +52,7 @@ def _login(corpo: dict[str, Any]) -> "_MonkeyPatchedResponse":
     ],
 )
 def test_entrada_invalida_nao_chama_keycloak(corpo: dict[str, object]) -> None:
-    """Recusa campos inválidos e o exemplo inalterado do Swagger."""
+    """Recusa credenciais ausentes, vazias ou de tipo inválido."""
     with patch(_ADMIN) as admin:
         resposta = _login(corpo)
     assert resposta.status_code == 400
@@ -60,18 +60,23 @@ def test_entrada_invalida_nao_chama_keycloak(corpo: dict[str, object]) -> None:
     admin.assert_not_called()
 
 
-def test_preserva_espacos_da_senha_e_normaliza_login() -> None:
-    """Mantém a senha exata e aceita string isoladamente como login."""
+@pytest.mark.parametrize("senha", [" abc ", "string"])
+def test_preserva_espacos_da_senha_e_normaliza_login(senha: str) -> None:
+    """Encaminha a senha sem alterações e sem reservar valores do Swagger.
+
+    Args:
+        senha: Texto informado no login.
+    """
     with patch(_ADMIN) as admin, patch(_OIDC) as oidc:
         admin.return_value.get_users.return_value = [{"username": "string"}]
         oidc.return_value.token.side_effect = KeycloakPostError(
             "conteudo-privado", 401, b'{"error":"invalid_grant"}'
         )
-        resposta = _login({"login": " string ", "senha": " abc "})
+        resposta = _login({"login": " string ", "senha": senha})
     admin.return_value.get_users.assert_called_once_with(
         query={"username": "string", "exact": True}
     )
-    oidc.return_value.token.assert_called_once_with("string", " abc ")
+    oidc.return_value.token.assert_called_once_with("string", senha)
     assert resposta.status_code == 401
     assert resposta.json() == {"detalhe": "Usuário ou senha incorretos."}
 
@@ -157,3 +162,8 @@ def test_schema_login_documenta_respostas() -> None:
     }
     campos = schema["components"]["schemas"]["LoginRequest"]["properties"]
     assert campos["senha"]["writeOnly"] is True
+    assert all("default" not in campo for campo in campos.values())
+    json = operacao["requestBody"]["content"]["application/json"]
+    assert [item["value"] for item in json["examples"].values()] == [
+        {"login": "", "senha": ""}
+    ]
