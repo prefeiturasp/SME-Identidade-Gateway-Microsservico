@@ -91,19 +91,15 @@ class ConsultaUsuarioSGPService:
     def obter_resumo_usuario(self, login: str) -> ResumoUsuarioSGP | None:
         """Obtém o resumo pelo login e provisiona uma conta elegível.
 
-        Retorna os dados do provedor para uma conta existente. Para uma
-        conta nova, usa o UUID gerado na criação, o login informado e os
-        dados do vínculo cadastral no MS Professores.
+        Retorna os dados do provedor para uma conta existente. Quando
+        inexistente, provisiona a conta a partir dos vínculos confirmados
+        via MS Professores.
 
         Args:
-            login: Login da conta. Na consulta funcional, uma sequência
-                de mais de sete dígitos é pesquisada como CPF e os demais
-                valores são pesquisados como RF.
+            login: Login da conta, RF ou CPF.
 
         Returns:
-            Resumo legado com UUID de compatibilidade com o CoreSSO, nome,
-            documento e login da conta, ou None quando não houver conta
-            nem vínculo elegível com CPF.
+            `ResumoUsuarioSGP` ou None
 
         Raises:
             ObterResumoError: Se a consulta ou criação exceder o prazo

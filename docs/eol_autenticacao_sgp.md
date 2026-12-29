@@ -724,3 +724,70 @@ login=1234567&senha=Exemplo%2B2026%21
 | `401 Unauthorized` | Nova senha igual à senha padrão. | `"A nova senha não pode ser uma senha padrão"` |
 | `401 Unauthorized` | Nova senha recusada pelo histórico. | `"A nova senha não pode ser uma das ultimas 5 anteriores"` |
 | `401 Unauthorized` | Nova senha recusada por outra política do realm. | `"A nova senha não atende a política de segurança."` |
+
+## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao-sgp/{login}/obter/resumo`
+
+Consulta o resumo cadastral pelo login e cria a conta no Provedor quando
+há um vínculo elegível no MS Professores. Informe `login` na rota e envie
+a API Key do Gateway no cabeçalho definido em `API_KEY_HEADER`, cujo
+valor padrão é `X-API-Key`.
+
+```http
+GET /identidade-gateway/api/v1/eol-autenticacao-sgp/0012345/obter/resumo HTTP/1.1
+X-API-Key: <chave-do-gateway>
+```
+
+### Fluxo da consulta de resumo
+
+1. Buscar a conta pelo login cadastrado no Provedor. Se encontrada,
+   devolve o resumo da conta, inclusive quando ela estiver inativa.
+
+2. Se a conta estiver ausente, consulta os dados de vínculos no
+   MS Professores. Um login composto apenas por dígitos decimais e com
+   mais de sete caracteres segue para a consulta por CPF. Os demais
+   seguem por RF.
+
+   | Identificador | Consulta no MS Professores |
+   | --- | --- |
+   | RF | `GET /api/v1/professores/servidores/resumo/?codigo_rf={login}` |
+   | CPF | `GET /api/v1/funcionarios/resumo/?cpf={login}` |
+
+3. Selecionar o primeiro vínculo com tipo de escola `0`, `1`, `2`, `3`,
+   `4`, `11`, `12`, `16`, `17`, `20`, `28`, `31`, `32` ou `33`. Um tipo
+   nulo é tratado como `0`. Se o CPF do primeiro vínculo estiver vazio,
+   usar o primeiro vínculo de tipo `2` ou `17`. A consulta por CPF pode
+   incluir contratos encerrados disponíveis no MS Professores.
+
+4. Se o vínculo selecionado tiver nome e CPF, criar a conta no Provedor
+   sem senha inicial. Para criar por RF, armazenar também o RF cadastral.
+   Para uma conta sem RF, esse fluxo usa o CPF cadastrado se ele coincidir
+   com o login.
+
+### Respostas da consulta de resumo
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Retorna o resumo da conta encontrada ou criada. |
+| `204 No Content` | Conta ausente e nenhum vínculo elegível com CPF. A resposta tem corpo vazio. |
+| `400 Bad Request` | Login inválido, falha na integração, dados inconsistentes ou conflito na criação da conta. |
+| `401 Unauthorized` | API Key do Gateway ausente ou inválida. |
+
+O campo `id` contém o UUID de compatibilidade com o CoreSSO. Para uma
+conta existente, `login`, `nome` e `numeroDocumento` vêm do Provedor.
+Para uma conta nova, o login vem da rota e o
+nome e o número do documento vêm do vínculo selecionado.
+
+```json
+{
+  "id": "aaaaaaaa-0000-0000-0000-000000000001",
+  "nome": "Maria Silva",
+  "numeroDocumento": "00123456789",
+  "login": "0012345"
+}
+```
+
+Em caso de `400`, o corpo contém a mensagem genérica como string JSON.
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
