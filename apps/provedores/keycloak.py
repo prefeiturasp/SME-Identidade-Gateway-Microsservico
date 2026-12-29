@@ -591,10 +591,10 @@ class ProvedorKeycloak:
         self,
         *,
         login: str,
-        senha: str,
+        senha: str | None,
         nome: str,
         email: str | None,
-        rf: str,
+        rf: str | None,
         cpf: str,
         com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
@@ -602,12 +602,13 @@ class ProvedorKeycloak:
 
         Args:
             login: Login do usuário.
-            senha: Senha inicial da conta.
+            senha: Senha inicial. Use None para criar a conta sem senha.
             nome: Nome completo do usuário.
             email: E-mail cadastrado, quando disponível.
-            rf: Registro funcional confirmado no EOL.
+            rf: Registro funcional confirmado no EOL, ou None para uma
+                conta externa sem RF.
             cpf: CPF confirmado no EOL.
-            com_senha_temporaria: Indica se a senha deve ser temporária.
+            com_senha_temporaria: Indica se a senha fornecida é temporária.
 
         Returns:
             Conta criada com os atributos de compatibilidade persistidos.
@@ -615,31 +616,36 @@ class ProvedorKeycloak:
         Raises:
             ContaJaExisteError: Se houver conflito de cadastro.
             TempoLimiteProvedorError: Se a operação exceder o tempo limite.
-            ProvedorIndisponivelError: Se a criação falhar ou for incerta.
+            ProvedorIndisponivelError: Se o nome estiver vazio, a criação
+                falhar ou a conta criada não puder ser confirmada.
         """
         partes_nome = nome.split()
         if not partes_nome:
             raise ProvedorIndisponivelError
         primeiro_nome, *sobrenomes = partes_nome
-        payload = {
+        atributos = {
+            "cpf": [cpf],
+            "fonte": ["eol"],
+            "id_coresso": [str(uuid4())],
+        }
+        if rf is not None:
+            atributos["rf"] = [rf]
+
+        payload: dict[str, Any] = {
             "username": login,
             "enabled": True,
             "firstName": primeiro_nome,
             "lastName": " ".join(sobrenomes),
-            "credentials": [
+            "attributes": atributos,
+        }
+        if senha is not None:
+            payload["credentials"] = [
                 {
                     "type": "password",
                     "value": senha,
                     "temporary": com_senha_temporaria,
                 }
-            ],
-            "attributes": {
-                "cpf": [cpf],
-                "rf": [rf],
-                "fonte": ["eol"],
-                "id_coresso": [str(uuid4())],
-            },
-        }
+            ]
         if email:
             payload["email"] = email
 

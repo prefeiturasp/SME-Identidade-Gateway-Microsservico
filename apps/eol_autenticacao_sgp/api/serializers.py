@@ -188,3 +188,26 @@ class AlterarSenhaSGPRequestSerializer(serializers.Serializer):
         trim_whitespace=False,
         write_only=True,
     )
+
+
+class ObterResumoRequestSerializer(serializers.Serializer):
+    """Valida o login informado na rota de resumo SGP."""
+
+    login = serializers.CharField(
+        required=True,
+        trim_whitespace=False,
+        help_text="Login cadastrado, RF ou CPF.",
+    )
+
+
+class ObterResumoResponseSerializer(serializers.Serializer):
+    """Representa o resumo no formato legado do SGP."""
+
+    id = serializers.UUIDField(
+        read_only=True, help_text="UUID de compatibilidade com o CoreSSO."
+    )
+    nome = serializers.CharField(allow_blank=True, read_only=True)
+    numeroDocumento = serializers.CharField(
+        source="numero_documento", allow_null=True, read_only=True
+    )
+    login = serializers.CharField(read_only=True)

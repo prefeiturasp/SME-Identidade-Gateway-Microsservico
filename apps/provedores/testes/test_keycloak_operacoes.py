@@ -11,7 +11,7 @@ from keycloak.exceptions import (
     KeycloakPostError,
     KeycloakPutError,
 )
-from requests.exceptions import Timeout
+from requests.exceptions import Timeout  # type: ignore[import-untyped]
 
 from apps.provedores.contratos import (
     UsuarioIdentidade,
@@ -495,6 +495,27 @@ class TestCriarUsuario:
         self._criar(email=None)
 
         assert "email" not in admin.create_user.call_args.args[0]
+
+    def test_cria_conta_externa_sem_credenciais(
+        self, admin: MagicMock
+    ) -> None:
+        """Envia CPF e ID de compatibilidade ao provisionar sem RF e senha."""
+        cpf = "00123456789"
+        admin.create_user.return_value = "conta-1"
+
+        def cadastro_criado(usuario_id: str) -> dict:
+            return {"id": usuario_id, **admin.create_user.call_args.args[0]}
+
+        admin.get_user.side_effect = cadastro_criado
+
+        conta = self._criar(login=cpf, senha=None, email=None, rf=None)
+
+        payload = admin.create_user.call_args.args[0]
+        assert "credentials" not in payload
+        assert "rf" not in payload["attributes"]
+        assert conta.cpf == cpf
+        assert conta.rf is None
+        assert conta.id_coresso == payload["attributes"]["id_coresso"][0]
 
     @pytest.mark.parametrize("nome", ["", "   "])
     def test_nome_vazio_nao_chama_o_provedor(

@@ -520,9 +520,7 @@ def remover_perfil_cj(usuario_id: UUID) -> None:
     if not usuario_id.int:
         return
 
-    conta_id = obter_provedor_identidade().obter_id_por_coresso(
-        usuario_id
-    )
+    conta_id = obter_provedor_identidade().obter_id_por_coresso(usuario_id)
 
     if conta_id is None:
         return

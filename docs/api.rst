@@ -109,5 +109,11 @@ EOL Autenticação SGP
 .. automodule:: apps.eol_autenticacao_sgp.services.autenticacao_sgp
    :members:
 
+.. automodule:: apps.eol_autenticacao_sgp.services.consulta_usuario_sgp
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services.clientes
+   :members:
+
 .. automodule:: apps.eol_autenticacao_sgp.services.alterar_senha
    :members:

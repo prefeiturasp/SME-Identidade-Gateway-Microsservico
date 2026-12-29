@@ -62,7 +62,7 @@ def integracoes(settings: Any) -> Iterator[MagicMock]:
             new=dependencias.obter_admin,
         ),
         patch(
-            "apps.eol_autenticacao.services.clientes.get_api_client",
+            "apps.core.api_clients.get_api_client",
             side_effect=clientes.__getitem__,
         ),
     ):

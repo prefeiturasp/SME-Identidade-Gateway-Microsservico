@@ -33,6 +33,8 @@ from apps.eol_autenticacao_sgp.api.serializers import (
     DadosAcessoSGPResponseSerializer,
     DadosUsuarioSerializer,
     ErroConsultaUsuariosSerializer,
+    ObterResumoRequestSerializer,
+    ObterResumoResponseSerializer,
     ReiniciarSenhaSGPRequestSerializer,
     ReiniciarSenhaSGPResponseSerializer,
     UsuarioExisteCoreSSORequestSerializer,
@@ -54,6 +56,10 @@ from apps.eol_autenticacao_sgp.services.autenticacao_sgp import (
     reiniciar_senha_usuario,
     remover_perfil_cj,
     usuario_existe_coresso,
+)
+from apps.eol_autenticacao_sgp.services.consulta_usuario_sgp import (
+    ConsultaUsuarioSGPService,
+    ObterResumoError,
 )
 from apps.provedores.excecoes import (
     ConsultaUsuariosIndisponivelError,
@@ -796,9 +802,7 @@ class RemoverPerfilCJView(APIView):
         """
         dados: object = request.data
 
-        if dados is None or (
-            isinstance(dados, str) and not dados.strip()
-        ):
+        if dados is None or (isinstance(dados, str) and not dados.strip()):
             return Response(
                 "È obrigatorio informar o id do usuário",
                 status=status.HTTP_400_BAD_REQUEST,
@@ -829,3 +833,57 @@ class RemoverPerfilCJView(APIView):
             )
 
         return Response(status=status.HTTP_200_OK)
+
+
+class ObterResumoView(APIView):
+    """Consulta o resumo cadastral e provisiona a conta quando necessário."""
+
+    authentication_classes = [AutenticacaoApiKey]
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+
+    @extend_schema(
+        summary="Consultar o resumo cadastral do usuário",
+        description=(
+            "Consulta a conta pelo login. Para RF ou CPF sem conta, "
+            "consulta o MS Professores e provisiona o cadastro elegível."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "login",
+                OpenApiTypes.STR,
+                OpenApiParameter.PATH,
+                description="Login cadastrado, RF ou CPF.",
+            ),
+        ],
+        responses={
+            200: ObterResumoResponseSerializer,
+            204: OpenApiResponse(description="Cadastro elegível ausente."),
+            400: OpenApiResponse(
+                response=OpenApiTypes.STR,
+                description="Login inválido ou falha na consulta.",
+            ),
+            401: OpenApiResponse(
+                description="API Key ausente ou inválida.",
+            ),
+        },
+        tags=["Autenticação SGP"],
+    )
+    def get(self, request: Request, login: str) -> Response:
+        """Valida o login e responde conforme o contrato de resumo do SGP."""
+        entrada = ObterResumoRequestSerializer(data={"login": login})
+        if not entrada.is_valid():
+            return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            dados = ConsultaUsuarioSGPService().obter_resumo_usuario(
+                login=entrada.validated_data["login"]
+            )
+        except ObterResumoError as erro:
+            logger.warning(
+                "Falha ao obter o resumo do usuário: %s", erro.motivo
+            )
+            return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)
+        if dados is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(ObterResumoResponseSerializer(dados).data)
