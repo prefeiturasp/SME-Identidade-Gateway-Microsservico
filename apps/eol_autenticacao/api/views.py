@@ -1,6 +1,5 @@
 """Views dos endpoints legados de autenticação."""
 
-import logging
 from collections.abc import Callable
 
 from drf_spectacular.types import OpenApiTypes
@@ -17,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
+from apps.core.diagnostico import registrar_falha
 from apps.eol_autenticacao.api.serializers import (
     AutenticacaoExternaRequestSerializer,
     AutenticarRequestSerializer,
@@ -47,8 +47,6 @@ from apps.eol_autenticacao.services.recuperacao_senha import (
     validar,
 )
 from apps.provedores.excecoes import ProvedorIndisponivelError
-
-logger = logging.getLogger(__name__)
 
 _ERRO_GERAL = (
     "Houve um comportamento inesperado do sistema. "
@@ -343,8 +341,8 @@ class AutenticacaoExternaView(APIView):
             CredenciaisExternasInvalidasError,
         ) as exc:
             return Response(str(exc), status=401)
-        except Exception:
-            logger.exception("Falha na autenticação externa do EOL.")
+        except Exception as erro:
+            registrar_falha("autenticacao_externa_eol", erro)
             return Response(_ERRO_GERAL, status=400)
 
         serializer = RetornoUsuarioExternoSerializer(dados)
@@ -388,14 +386,14 @@ def _responder_autenticacao(
         dados = autenticar(*argumentos)
         return Response(AutenticarResponseSerializer(dados).data)
     except AutenticacaoError as erro:
+        if erro.motivo in ("integracao", "timeout"):
+            registrar_falha("autenticar_eol", erro, motivo=erro.motivo)
         status_http, mensagem = _RECUSAS_AUTENTICACAO.get(
             erro.motivo, (status.HTTP_400_BAD_REQUEST, _ERRO_GERAL)
         )
         return Response(mensagem, status=status_http)
     except Exception as erro:
-        logger.error(
-            "Falha inesperada na autenticação EOL (%s).", type(erro).__name__
-        )
+        registrar_falha("autenticar_eol", erro, motivo="inesperado")
         return Response(_ERRO_GERAL, status=status.HTTP_400_BAD_REQUEST)
 
 
