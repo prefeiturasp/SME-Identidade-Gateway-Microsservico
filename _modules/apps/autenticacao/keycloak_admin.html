@@ -13,7 +13,7 @@
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="../../../_static/documentation_options.js?v=e5449bce"></script>
       <script src="../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../_static/translations.js?v=71a39b36"></script>
@@ -103,6 +103,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakOpenID</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">KeycloakAuthenticationError</span><span class="p">,</span>
+    <span class="n">KeycloakError</span><span class="p">,</span>
     <span class="n">KeycloakPostError</span><span class="p">,</span>
 <span class="p">)</span>
 
@@ -391,6 +392,34 @@
 
 
 
+<div class="viewcode-block" id="EmissaoTokenError">
+<a class="viewcode-back" href="../../../api.html#apps.autenticacao.keycloak_admin.EmissaoTokenError">[documentos]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">EmissaoTokenError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A emissão do token falhou antes de produzir uma resposta válida."""</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_credenciais_rejeitadas</span><span class="p">(</span><span class="n">erro</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Reconhece uma recusa de credenciais no grant de senha.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        erro: Falha da operação de emissão do token.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Verdadeiro somente para a recusa OAuth de credenciais do usuário.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">erro</span><span class="p">,</span> <span class="n">KeycloakError</span><span class="p">)</span> <span class="ow">or</span> <span class="n">erro</span><span class="o">.</span><span class="n">response_code</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span>
+        <span class="mi">400</span><span class="p">,</span>
+        <span class="mi">401</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">dados</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">erro</span><span class="o">.</span><span class="n">response_body</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dados</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">dados</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"error"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"invalid_grant"</span>
+
+
 <div class="viewcode-block" id="autenticar">
 <a class="viewcode-back" href="../../../api.html#apps.autenticacao.keycloak_admin.autenticar">[documentos]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">autenticar</span><span class="p">(</span><span class="n">login</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">senha</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -414,8 +443,11 @@
 <span class="sd">        ``email``, ``ativo``, ``cpf`` e ``rf``.</span>
 <span class="sd">        Inclui também ``roles`` e os tokens de autenticação</span>
 <span class="sd">        (``access_token``, ``refresh_token`` e ``expires_in``).</span>
-<span class="sd">        Em caso de falha, retorna ``autenticado=False`` e ``erro``</span>
-<span class="sd">        com o motivo.</span>
+<span class="sd">        Retorna ``autenticado=False`` para usuário ausente ou recusado.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        KeycloakError: Se a consulta da conta falhar.</span>
+<span class="sd">        EmissaoTokenError: Se a emissão falhar por motivo técnico.</span>
 <span class="sd">    """</span>
     <span class="n">admin</span> <span class="o">=</span> <span class="n">obter_admin_keycloak</span><span class="p">()</span>
     <span class="n">conta</span> <span class="o">=</span> <span class="n">buscar_usuario_por_login</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">login</span><span class="p">)</span>
@@ -427,7 +459,12 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="n">token</span> <span class="o">=</span> <span class="n">kc_openid</span><span class="o">.</span><span class="n">token</span><span class="p">(</span><span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="n">login</span><span class="p">),</span> <span class="n">senha</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">{</span><span class="s2">"autenticado"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)}</span>
+        <span class="k">if</span> <span class="n">_credenciais_rejeitadas</span><span class="p">(</span><span class="n">exc</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"autenticado"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">)}</span>
+        <span class="k">raise</span> <span class="n">EmissaoTokenError</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">EmissaoTokenError</span>
 
     <span class="n">atributos</span> <span class="o">=</span> <span class="n">conta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attributes"</span><span class="p">,</span> <span class="p">{})</span>
     <span class="n">nome</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>

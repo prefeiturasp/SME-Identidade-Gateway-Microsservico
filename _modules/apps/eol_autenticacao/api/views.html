@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="../../../../_static/documentation_options.js?v=e5449bce"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -79,7 +79,6 @@
   <h1>Código-fonte para apps.eol_autenticacao.api.views</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Views dos endpoints legados de autenticação."""</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenApiTypes</span>
@@ -96,6 +95,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.views</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIView</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.api_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutenticacaoApiKey</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.diagnostico</span><span class="w"> </span><span class="kn">import</span> <span class="n">registrar_falha</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.api.serializers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">AutenticacaoExternaRequestSerializer</span><span class="p">,</span>
     <span class="n">AutenticarRequestSerializer</span><span class="p">,</span>
@@ -126,8 +126,6 @@
     <span class="n">validar</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProvedorIndisponivelError</span>
-
-<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
 <span class="n">_ERRO_GERAL</span> <span class="o">=</span> <span class="p">(</span>
     <span class="s2">"Houve um comportamento inesperado do sistema. "</span>
@@ -462,8 +460,8 @@
             <span class="n">CredenciaisExternasInvalidasError</span><span class="p">,</span>
         <span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">exc</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">401</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Falha na autenticação externa do EOL."</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="n">registrar_falha</span><span class="p">(</span><span class="s2">"autenticacao_externa_eol"</span><span class="p">,</span> <span class="n">erro</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">_ERRO_GERAL</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">400</span><span class="p">)</span>
 
         <span class="n">serializer</span> <span class="o">=</span> <span class="n">RetornoUsuarioExternoSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span>
@@ -509,14 +507,14 @@
         <span class="n">dados</span> <span class="o">=</span> <span class="n">autenticar</span><span class="p">(</span><span class="o">*</span><span class="n">argumentos</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">AutenticarResponseSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">AutenticacaoError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">erro</span><span class="o">.</span><span class="n">motivo</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"integracao"</span><span class="p">,</span> <span class="s2">"timeout"</span><span class="p">):</span>
+            <span class="n">registrar_falha</span><span class="p">(</span><span class="s2">"autenticar_eol"</span><span class="p">,</span> <span class="n">erro</span><span class="p">,</span> <span class="n">motivo</span><span class="o">=</span><span class="n">erro</span><span class="o">.</span><span class="n">motivo</span><span class="p">)</span>
         <span class="n">status_http</span><span class="p">,</span> <span class="n">mensagem</span> <span class="o">=</span> <span class="n">_RECUSAS_AUTENTICACAO</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
             <span class="n">erro</span><span class="o">.</span><span class="n">motivo</span><span class="p">,</span> <span class="p">(</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">,</span> <span class="n">_ERRO_GERAL</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">mensagem</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">status_http</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-            <span class="s2">"Falha inesperada na autenticação EOL (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
-        <span class="p">)</span>
+        <span class="n">registrar_falha</span><span class="p">(</span><span class="s2">"autenticar_eol"</span><span class="p">,</span> <span class="n">erro</span><span class="p">,</span> <span class="n">motivo</span><span class="o">=</span><span class="s2">"inesperado"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">_ERRO_GERAL</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="o">.</span><span class="n">HTTP_400_BAD_REQUEST</span><span class="p">)</span>
 
 

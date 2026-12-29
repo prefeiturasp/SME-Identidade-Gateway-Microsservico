@@ -14,7 +14,7 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="_static/documentation_options.js?v=e5449bce"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/translations.js?v=71a39b36"></script>
@@ -90,6 +90,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.redefinir_senha"><code class="docutils literal notranslate"><span class="pre">redefinir_senha()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.buscar_usuario_por_login"><code class="docutils literal notranslate"><span class="pre">buscar_usuario_por_login()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.decodificar_claims_token"><code class="docutils literal notranslate"><span class="pre">decodificar_claims_token()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.EmissaoTokenError"><code class="docutils literal notranslate"><span class="pre">EmissaoTokenError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.autenticar"><code class="docutils literal notranslate"><span class="pre">autenticar()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.encerrar_sessao"><code class="docutils literal notranslate"><span class="pre">encerrar_sessao()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#apps.autenticacao.keycloak_admin.obter_dados_usuario"><code class="docutils literal notranslate"><span class="pre">obter_dados_usuario()</span></code></a></li>
@@ -1017,6 +1018,13 @@ ou refresh token).</p>
 </dl>
 </dd></dl>
 
+<dl class="py exception">
+<dt class="sig sig-object py" id="apps.autenticacao.keycloak_admin.EmissaoTokenError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">apps.autenticacao.keycloak_admin.</span></span><span class="sig-name descname"><span class="pre">EmissaoTokenError</span></span><a class="reference internal" href="_modules/apps/autenticacao/keycloak_admin.html#EmissaoTokenError"><span class="viewcode-link"><span class="pre">[código-fonte]</span></span></a><a class="headerlink" href="#apps.autenticacao.keycloak_admin.EmissaoTokenError" title="Link para esta definição"></a></dt>
+<dd><p>Base: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>A emissão do token falhou antes de produzir uma resposta válida.</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="apps.autenticacao.keycloak_admin.autenticar">
 <span class="sig-prename descclassname"><span class="pre">apps.autenticacao.keycloak_admin.</span></span><span class="sig-name descname"><span class="pre">autenticar</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">login</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">senha</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/apps/autenticacao/keycloak_admin.html#autenticar"><span class="viewcode-link"><span class="pre">[código-fonte]</span></span></a><a class="headerlink" href="#apps.autenticacao.keycloak_admin.autenticar" title="Link para esta definição"></a></dt>
@@ -1041,17 +1049,22 @@ do CoreSSO), <code class="docutils literal notranslate"><span class="pre">userna
 <code class="docutils literal notranslate"><span class="pre">email</span></code>, <code class="docutils literal notranslate"><span class="pre">ativo</span></code>, <code class="docutils literal notranslate"><span class="pre">cpf</span></code> e <code class="docutils literal notranslate"><span class="pre">rf</span></code>.
 Inclui também <code class="docutils literal notranslate"><span class="pre">roles</span></code> e os tokens de autenticação
 (<code class="docutils literal notranslate"><span class="pre">access_token</span></code>, <code class="docutils literal notranslate"><span class="pre">refresh_token</span></code> e <code class="docutils literal notranslate"><span class="pre">expires_in</span></code>).
-Em caso de falha, retorna <code class="docutils literal notranslate"><span class="pre">autenticado=False</span></code> e <code class="docutils literal notranslate"><span class="pre">erro</span></code>
-com o motivo.</p>
+Retorna <code class="docutils literal notranslate"><span class="pre">autenticado=False</span></code> para usuário ausente ou recusado.</p>
 </dd>
-<dt class="field-odd">Parâmetros<span class="colon">:</span></dt>
+<dt class="field-odd">Levanta<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
+<li><p><strong>KeycloakError</strong> – Se a consulta da conta falhar.</p></li>
+<li><p><a class="reference internal" href="#apps.autenticacao.keycloak_admin.EmissaoTokenError" title="apps.autenticacao.keycloak_admin.EmissaoTokenError"><strong>EmissaoTokenError</strong></a> – Se a emissão falhar por motivo técnico.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Parâmetros<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
 <li><p><strong>login</strong> (<em>str</em>)</p></li>
 <li><p><strong>senha</strong> (<em>str</em>)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Tipo de retorno<span class="colon">:</span></dt>
-<dd class="field-even"><p>dict[str, <em>Any</em>]</p>
+<dt class="field-odd">Tipo de retorno<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, <em>Any</em>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1276,13 +1289,17 @@ uma falha no aviso impeça o login.</p>
 <dt class="field-even">Retorna<span class="colon">:</span></dt>
 <dd class="field-even"><p>Identidade autenticada e tokens OIDC do Keycloak;
 <code class="docutils literal notranslate"><span class="pre">401</span></code> se a senha for inválida; <code class="docutils literal notranslate"><span class="pre">204</span></code> (sem corpo) se o
-login não existir no Keycloak.</p>
+login não existir no Keycloak. Falhas do provedor retornam
+<code class="docutils literal notranslate"><span class="pre">504</span></code> por tempo limite ou <code class="docutils literal notranslate"><span class="pre">502</span></code> nas demais falhas técnicas.</p>
 </dd>
-<dt class="field-odd">Parâmetros<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>request</strong> (<em>Request</em>)</p>
+<dt class="field-odd">Levanta<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValidationError</strong> – Se as credenciais não forem preenchidas.</p>
 </dd>
-<dt class="field-even">Tipo de retorno<span class="colon">:</span></dt>
-<dd class="field-even"><p><em>Response</em></p>
+<dt class="field-even">Parâmetros<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>request</strong> (<em>Request</em>)</p>
+</dd>
+<dt class="field-odd">Tipo de retorno<span class="colon">:</span></dt>
+<dd class="field-odd"><p><em>Response</em></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1784,9 +1801,7 @@ este último está em desenvolvimento.</p>
 <dt class="sig sig-object py" id="apps.autenticacao.api.serializers.LoginRequestSerializer">
 <em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">apps.autenticacao.api.serializers.</span></span><span class="sig-name descname"><span class="pre">LoginRequestSerializer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/apps/autenticacao/api/serializers.html#LoginRequestSerializer"><span class="viewcode-link"><span class="pre">[código-fonte]</span></span></a><a class="headerlink" href="#apps.autenticacao.api.serializers.LoginRequestSerializer" title="Link para esta definição"></a></dt>
 <dd><p>Base: <code class="xref py py-class docutils literal notranslate"><span class="pre">Serializer</span></code></p>
-<p>Credenciais recebidas para autenticação de um usuário.</p>
-<p>Equivale ao <code class="docutils literal notranslate"><span class="pre">AutenticacaoDto</span></code> do legado
-(<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/autenticacao</span></code>).</p>
+<p>Valida as credenciais do login nativo antes de consultar o provedor.</p>
 </dd></dl>
 
 <dl class="py class">

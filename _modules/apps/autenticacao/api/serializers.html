@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="../../../../_static/documentation_options.js?v=e5449bce"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -91,18 +91,45 @@
 <span class="n">_AJUDA_LOGIN</span> <span class="o">=</span> <span class="s2">"RF, CPF ou login do usuário."</span>
 
 
+<span class="k">class</span><span class="w"> </span><span class="nc">_TextoCredencial</span><span class="p">(</span><span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Exige texto e evita a conversão implícita de números em credenciais."""</span>
+
+    <span class="n">default_error_messages</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"required"</span><span class="p">:</span> <span class="s2">"Este campo é obrigatório."</span><span class="p">,</span>
+        <span class="s2">"null"</span><span class="p">:</span> <span class="s2">"Preencha este campo."</span><span class="p">,</span>
+        <span class="s2">"blank"</span><span class="p">:</span> <span class="s2">"Preencha este campo."</span><span class="p">,</span>
+        <span class="s2">"invalid"</span><span class="p">:</span> <span class="s2">"Informe um texto."</span><span class="p">,</span>
+    <span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">to_internal_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Valida o tipo e o conteúdo antes de aplicar a normalização.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            data: Valor recebido no campo.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Texto validado pelo campo.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            serializers.ValidationError: Se o valor não for texto preenchido.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">fail</span><span class="p">(</span><span class="s2">"invalid"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">data</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">fail</span><span class="p">(</span><span class="s2">"blank"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">to_internal_value</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="LoginRequestSerializer">
 <a class="viewcode-back" href="../../../../api.html#apps.autenticacao.api.serializers.LoginRequestSerializer">[documentos]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LoginRequestSerializer</span><span class="p">(</span><span class="n">serializers</span><span class="o">.</span><span class="n">Serializer</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Credenciais recebidas para autenticação de um usuário.</span>
+<span class="w">    </span><span class="sd">"""Valida as credenciais do login nativo antes de consultar o provedor."""</span>
 
-<span class="sd">    Equivale ao ``AutenticacaoDto`` do legado</span>
-<span class="sd">    (``POST /api/v1/autenticacao``).</span>
-<span class="sd">    """</span>
-
-    <span class="n">login</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">help_text</span><span class="o">=</span><span class="n">_AJUDA_LOGIN</span><span class="p">)</span>
-    <span class="n">senha</span> <span class="o">=</span> <span class="n">serializers</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span>
-        <span class="n">write_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">help_text</span><span class="o">=</span><span class="s2">"Senha em texto plano (transporte HTTPS)."</span>
+    <span class="n">login</span> <span class="o">=</span> <span class="n">_TextoCredencial</span><span class="p">(</span><span class="n">help_text</span><span class="o">=</span><span class="n">_AJUDA_LOGIN</span><span class="p">)</span>
+    <span class="n">senha</span> <span class="o">=</span> <span class="n">_TextoCredencial</span><span class="p">(</span>
+        <span class="n">write_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">trim_whitespace</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">help_text</span><span class="o">=</span><span class="s2">"Senha do usuário, incluindo eventuais espaços."</span><span class="p">,</span>
     <span class="p">)</span></div>
 
 

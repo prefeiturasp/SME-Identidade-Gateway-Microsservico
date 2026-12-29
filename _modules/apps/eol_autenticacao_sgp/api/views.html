@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="../../../../_static/documentation_options.js?v=e5449bce"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -95,6 +95,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.views</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIView</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.api_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutenticacaoApiKey</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.diagnostico</span><span class="w"> </span><span class="kn">import</span> <span class="n">registrar_falha</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.eol_autenticacao.services.consulta_usuario</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">UsuarioNaoEncontradoError</span><span class="p">,</span>
     <span class="n">existe_email_em_outro_usuario</span><span class="p">,</span>
@@ -117,6 +118,13 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.provedores.excecoes</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConsultaUsuariosIndisponivelError</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="n">_MOTIVOS_ACESSO</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"integracao"</span><span class="p">,</span>
+    <span class="s2">"timeout"</span><span class="p">,</span>
+    <span class="s2">"emissao_recusada"</span><span class="p">,</span>
+    <span class="s2">"resposta_invalida"</span><span class="p">,</span>
+<span class="p">}</span>
 
 <span class="n">_ERRO_SQL</span> <span class="o">=</span> <span class="p">(</span>
     <span class="s2">"Houve um problema na conexão com o banco do EOL. "</span>
@@ -174,6 +182,11 @@
                 <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"perfil"</span><span class="p">]</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="n">ConsultaPermissoesPerfilError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="n">registrar_falha</span><span class="p">(</span>
+                <span class="s2">"permissoes_perfil_sgp"</span><span class="p">,</span>
+                <span class="n">erro</span><span class="p">,</span>
+                <span class="n">motivo</span><span class="o">=</span><span class="s2">"timeout"</span> <span class="k">if</span> <span class="n">erro</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="mi">504</span> <span class="k">else</span> <span class="s2">"integracao"</span><span class="p">,</span>
+            <span class="p">)</span>
             <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"erro"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">erro</span><span class="p">)},</span> <span class="n">status</span><span class="o">=</span><span class="n">erro</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">permissoes</span><span class="p">)</span> <span class="k">if</span> <span class="n">permissoes</span> <span class="k">else</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">204</span><span class="p">)</span></div>
 </div>
@@ -450,16 +463,20 @@
             <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">DadosAcessoSGPResponseSerializer</span><span class="p">(</span><span class="n">dados</span><span class="p">)</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
 
         <span class="k">except</span> <span class="n">DadosAcessoSGPError</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-                <span class="s2">"Falha na autorização do SGP (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span>
-                <span class="nb">str</span><span class="p">(</span><span class="n">erro</span><span class="p">),</span>
-            <span class="p">)</span>
+            <span class="n">motivo</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">motivo</span> <span class="o">==</span> <span class="s2">"usuario_nao_encontrado"</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Falha na autorização do SGP (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span> <span class="n">motivo</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">registrar_falha</span><span class="p">(</span>
+                    <span class="s2">"dados_acesso_sgp"</span><span class="p">,</span>
+                    <span class="n">erro</span><span class="p">,</span>
+                    <span class="n">motivo</span><span class="o">=</span><span class="p">(</span>
+                        <span class="n">motivo</span> <span class="k">if</span> <span class="n">motivo</span> <span class="ow">in</span> <span class="n">_MOTIVOS_ACESSO</span> <span class="k">else</span> <span class="s2">"inesperado"</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
 
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
-            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
-                <span class="s2">"Falha técnica inesperada na autorização do SGP (</span><span class="si">%s</span><span class="s2">)."</span><span class="p">,</span>
-                <span class="nb">type</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">,</span>
-            <span class="p">)</span>
+            <span class="n">registrar_falha</span><span class="p">(</span><span class="s2">"dados_acesso_sgp"</span><span class="p">,</span> <span class="n">erro</span><span class="p">,</span> <span class="n">motivo</span><span class="o">=</span><span class="s2">"inesperado"</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
             <span class="n">_ERRO_GERAL</span><span class="p">,</span>

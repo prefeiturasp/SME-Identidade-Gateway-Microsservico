@@ -14,7 +14,7 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="_static/documentation_options.js?v=e5449bce"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="_static/translations.js?v=71a39b36"></script>
@@ -48,6 +48,7 @@
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Autenticação e Níveis de Acesso</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#login-e-dados-do-usuario-real-keycloak">Login e dados do usuário (real — Keycloak)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#diagnostico-de-falhas">Diagnóstico de falhas</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#funcoes-em-keycloak-admin-py-login">Funções em <code class="docutils literal notranslate"><span class="pre">keycloak_admin.py</span></code> (login)</a></li>
 </ul>
 </li>
@@ -138,6 +139,10 @@ username exato, depois os atributos customizados <code class="docutils literal n
 último e-mail (se o valor contiver <code class="docutils literal notranslate"><span class="pre">&#64;</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/login/</span></code> autentica o usuário no Keycloak e retorna os dados da
 conta e os tokens OIDC.</p>
+<p>Envie <code class="docutils literal notranslate"><span class="pre">login</span></code> e <code class="docutils literal notranslate"><span class="pre">senha</span></code> como texto. O Gateway remove espaços nas extremidades
+do login e preserva a senha exatamente como digitada. Campos ausentes, nulos,
+vazios ou só com espaços são recusados antes da consulta ao Keycloak.
+A validação se aplica apenas ao login nativo.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="c1">// POST /login/</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="nt">"login"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1234567"</span><span class="p">,</span>
@@ -189,10 +194,19 @@ instância do Keycloak (<code class="docutils literal notranslate"><span class="
 <tr class="row-even"><td><p>Login não encontrado no Keycloak</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">204</span> <span class="pre">No</span> <span class="pre">Content</span></code> (sem corpo)</p></td>
 </tr>
-<tr class="row-odd"><td><p>Senha incorreta</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">401</span></code></p></td>
+<tr class="row-odd"><td><p>Entrada inválida no login</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">400</span></code> com erros por campo</p></td>
 </tr>
-<tr class="row-even"><td><p>Usuário não encontrado (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/dados/</span></code>)</p></td>
+<tr class="row-even"><td><p>Credenciais recusadas pelo Keycloak (<code class="docutils literal notranslate"><span class="pre">invalid_grant</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">401</span></code> com mensagem genérica</p></td>
+</tr>
+<tr class="row-odd"><td><p>Falha técnica do provedor ou tokens ausentes no login</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">502</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Timeout na consulta da conta ou na emissão dos tokens</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">504</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Usuário não encontrado (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/usuarios/{login}/dados/</span></code>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">204</span> <span class="pre">No</span> <span class="pre">Content</span></code> (sem corpo)</p></td>
 </tr>
 </tbody>
@@ -200,6 +214,18 @@ instância do Keycloak (<code class="docutils literal notranslate"><span class="
 <p><code class="docutils literal notranslate"><span class="pre">204</span></code> não tem corpo por definição do protocolo HTTP — o cliente distingue
 “não encontrado” (204) de “encontrado” (200 com corpo) só pelo status, sem
 mensagem de detalhe.</p>
+<section id="diagnostico-de-falhas">
+<h3>Diagnóstico de falhas<a class="headerlink" href="#diagnostico-de-falhas" title="Link para este cabeçalho"></a></h3>
+<p>O evento <code class="docutils literal notranslate"><span class="pre">falha_integracao_gateway</span></code> é emitido em nível <code class="docutils literal notranslate"><span class="pre">ERROR</span></code> pelo Sidecar SDK.
+Use <code class="docutils literal notranslate"><span class="pre">request_id</span></code> ou <code class="docutils literal notranslate"><span class="pre">trace.id</span></code>, quando disponíveis, para correlacionar a
+requisição. Consulte <code class="docutils literal notranslate"><span class="pre">operacao</span></code>, <code class="docutils literal notranslate"><span class="pre">motivo</span></code>, <code class="docutils literal notranslate"><span class="pre">excecoes</span></code>, <code class="docutils literal notranslate"><span class="pre">causa</span></code> e <code class="docutils literal notranslate"><span class="pre">pilha</span></code> para
+localizar a falha. O campo <code class="docutils literal notranslate"><span class="pre">upstream_status_code</span></code> registra o código HTTP
+quando a exceção do Keycloak o fornece. O evento omite mensagens brutas,
+credenciais, dados pessoais e corpos de resposta.</p>
+<p>Os contratos legados de autenticação EOL e de acesso e permissões do SGP
+permanecem iguais. Um timeout do Keycloak pode aparecer como <code class="docutils literal notranslate"><span class="pre">504</span></code> no log
+e resultar no <code class="docutils literal notranslate"><span class="pre">400</span></code> previsto pelo contrato de autenticação EOL.</p>
+</section>
 <section id="funcoes-em-keycloak-admin-py-login">
 <h3>Funções em <code class="docutils literal notranslate"><span class="pre">keycloak_admin.py</span></code> (login)<a class="headerlink" href="#funcoes-em-keycloak-admin-py-login" title="Link para este cabeçalho"></a></h3>
 <table class="docutils align-default">

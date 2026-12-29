@@ -13,7 +13,7 @@
   
       <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../../_static/documentation_options.js?v=d20edfe0"></script>
+      <script src="../../../../_static/documentation_options.js?v=e5449bce"></script>
       <script src="../../../../_static/doctools.js?v=9bcbadda"></script>
       <script src="../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
       <script src="../../../../_static/translations.js?v=71a39b36"></script>
@@ -83,7 +83,15 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">django.conf</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenApiParameter</span><span class="p">,</span> <span class="n">OpenApiTypes</span><span class="p">,</span> <span class="n">extend_schema</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">drf_spectacular.utils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">OpenApiExample</span><span class="p">,</span>
+    <span class="n">OpenApiParameter</span><span class="p">,</span>
+    <span class="n">OpenApiResponse</span><span class="p">,</span>
+    <span class="n">OpenApiTypes</span><span class="p">,</span>
+    <span class="n">extend_schema</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">keycloak.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeycloakError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">requests.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Timeout</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.response</span><span class="w"> </span><span class="kn">import</span> <span class="n">Response</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">rest_framework.views</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIView</span>
@@ -109,8 +117,12 @@
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.api_key</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutenticacaoApiKey</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.gatilho_auditoria</span><span class="w"> </span><span class="kn">import</span> <span class="n">disparar_gatilho</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.keycloak_admin</span><span class="w"> </span><span class="kn">import</span> <span class="n">ERRO_USUARIO_NAO_ENCONTRADO</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.autenticacao.keycloak_admin</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ERRO_USUARIO_NAO_ENCONTRADO</span><span class="p">,</span>
+    <span class="n">EmissaoTokenError</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.api_clients</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_api_client</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.diagnostico</span><span class="w"> </span><span class="kn">import</span> <span class="n">cadeia_excecoes</span><span class="p">,</span> <span class="n">registrar_falha</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">apps.core.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">resposta_do_servico</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
@@ -119,6 +131,33 @@
 <span class="n">_TOKEN_MS_TIMEOUT</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"erro"</span><span class="p">:</span> <span class="s2">"token-ms timeout"</span><span class="p">}</span>
 
 <span class="n">_client</span> <span class="o">=</span> <span class="n">get_api_client</span><span class="p">(</span><span class="s2">"token"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_falha_login</span><span class="p">(</span><span class="n">erro</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Separa timeout de falha de integração sem expor o erro do provedor.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        erro: Falha da consulta de usuário ou da emissão do token.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Resposta HTTP com mensagem segura para o consumidor.</span>
+<span class="sd">    """</span>
+    <span class="n">timeout</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="nb">isinstance</span><span class="p">(</span><span class="n">causa</span><span class="p">,</span> <span class="p">(</span><span class="n">Timeout</span><span class="p">,</span> <span class="ne">TimeoutError</span><span class="p">))</span>
+        <span class="ow">or</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">causa</span><span class="p">,</span> <span class="n">KeycloakError</span><span class="p">)</span> <span class="ow">and</span> <span class="n">causa</span><span class="o">.</span><span class="n">response_code</span> <span class="o">==</span> <span class="mi">504</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">causa</span> <span class="ow">in</span> <span class="n">cadeia_excecoes</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">registrar_falha</span><span class="p">(</span>
+        <span class="s2">"login"</span><span class="p">,</span> <span class="n">erro</span><span class="p">,</span> <span class="n">motivo</span><span class="o">=</span><span class="s2">"timeout"</span> <span class="k">if</span> <span class="n">timeout</span> <span class="k">else</span> <span class="s2">"integracao"</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">timeout</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+            <span class="p">{</span><span class="s2">"detalhe"</span><span class="p">:</span> <span class="s2">"Tempo limite do provedor de identidade excedido."</span><span class="p">},</span>
+            <span class="n">status</span><span class="o">=</span><span class="mi">504</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+        <span class="p">{</span><span class="s2">"detalhe"</span><span class="p">:</span> <span class="s2">"Provedor de identidade indisponível."</span><span class="p">},</span> <span class="n">status</span><span class="o">=</span><span class="mi">502</span>
+    <span class="p">)</span>
 
 
 <div class="viewcode-block" id="LoginView">
@@ -132,7 +171,32 @@
 <a class="viewcode-back" href="../../../../api.html#apps.autenticacao.api.views.LoginView.post">[documentos]</a>
     <span class="nd">@extend_schema</span><span class="p">(</span>
         <span class="n">request</span><span class="o">=</span><span class="n">LoginRequestSerializer</span><span class="p">,</span>
-        <span class="n">responses</span><span class="o">=</span><span class="n">LoginResponseSerializer</span><span class="p">,</span>
+        <span class="n">examples</span><span class="o">=</span><span class="p">[</span>
+            <span class="n">OpenApiExample</span><span class="p">(</span>
+                <span class="s2">"Credenciais do usuário"</span><span class="p">,</span>
+                <span class="n">value</span><span class="o">=</span><span class="p">{</span><span class="s2">"login"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"senha"</span><span class="p">:</span> <span class="s2">""</span><span class="p">},</span>
+                <span class="n">request_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">],</span>
+        <span class="n">responses</span><span class="o">=</span><span class="p">{</span>
+            <span class="mi">200</span><span class="p">:</span> <span class="n">LoginResponseSerializer</span><span class="p">,</span>
+            <span class="mi">204</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Usuário não encontrado."</span><span class="p">),</span>
+            <span class="mi">400</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Entrada inválida."</span>
+            <span class="p">),</span>
+            <span class="mi">401</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Credenciais ou API Key inválidas."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">502</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Falha no provedor de identidade."</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="mi">504</span><span class="p">:</span> <span class="n">OpenApiResponse</span><span class="p">(</span>
+                <span class="n">OpenApiTypes</span><span class="o">.</span><span class="n">OBJECT</span><span class="p">,</span>
+                <span class="n">description</span><span class="o">=</span><span class="s2">"Tempo limite do provedor excedido."</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">},</span>
         <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"Autenticação"</span><span class="p">],</span>
     <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">post</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Response</span><span class="p">:</span>
@@ -147,19 +211,34 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            Identidade autenticada e tokens OIDC do Keycloak;</span>
 <span class="sd">            ``401`` se a senha for inválida; ``204`` (sem corpo) se o</span>
-<span class="sd">            login não existir no Keycloak.</span>
+<span class="sd">            login não existir no Keycloak. Falhas do provedor retornam</span>
+<span class="sd">            ``504`` por tempo limite ou ``502`` nas demais falhas técnicas.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValidationError: Se as credenciais não forem preenchidas.</span>
 <span class="sd">        """</span>
         <span class="n">entrada</span> <span class="o">=</span> <span class="n">LoginRequestSerializer</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">request</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
         <span class="n">entrada</span><span class="o">.</span><span class="n">is_valid</span><span class="p">(</span><span class="n">raise_exception</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
-        <span class="n">resultado</span> <span class="o">=</span> <span class="n">keycloak_admin</span><span class="o">.</span><span class="n">autenticar</span><span class="p">(</span>
-            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"login"</span><span class="p">],</span>
-            <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"senha"</span><span class="p">],</span>
-        <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">resultado</span> <span class="o">=</span> <span class="n">keycloak_admin</span><span class="o">.</span><span class="n">autenticar</span><span class="p">(</span>
+                <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"login"</span><span class="p">],</span>
+                <span class="n">entrada</span><span class="o">.</span><span class="n">validated_data</span><span class="p">[</span><span class="s2">"senha"</span><span class="p">],</span>
+            <span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">KeycloakError</span><span class="p">,</span> <span class="n">EmissaoTokenError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">erro</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_falha_login</span><span class="p">(</span><span class="n">erro</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">resultado</span><span class="p">[</span><span class="s2">"autenticado"</span><span class="p">]:</span>
             <span class="k">if</span> <span class="n">resultado</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"erro"</span><span class="p">)</span> <span class="o">==</span> <span class="n">ERRO_USUARIO_NAO_ENCONTRADO</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">Response</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">204</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">Response</span><span class="p">({</span><span class="s2">"detalhe"</span><span class="p">:</span> <span class="n">resultado</span><span class="p">[</span><span class="s2">"erro"</span><span class="p">]},</span> <span class="n">status</span><span class="o">=</span><span class="mi">401</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">Response</span><span class="p">(</span>
+                <span class="p">{</span><span class="s2">"detalhe"</span><span class="p">:</span> <span class="s2">"Usuário ou senha incorretos."</span><span class="p">},</span> <span class="n">status</span><span class="o">=</span><span class="mi">401</span>
+            <span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">resultado</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">campo</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">resultado</span><span class="p">[</span><span class="n">campo</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">campo</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"access_token"</span><span class="p">,</span> <span class="s2">"refresh_token"</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">return</span> <span class="n">_falha_login</span><span class="p">(</span><span class="n">EmissaoTokenError</span><span class="p">())</span>
 
         <span class="n">disparar_gatilho</span><span class="p">(</span>
             <span class="n">settings</span><span class="o">.</span><span class="n">KEYCLOAK_REALM</span><span class="p">,</span>
