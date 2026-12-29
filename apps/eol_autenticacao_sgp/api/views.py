@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.autenticacao.api_key import AutenticacaoApiKey
+from apps.core.diagnostico import registrar_falha
 from apps.eol_autenticacao.api.views import JSONLegadoParser
 from apps.eol_autenticacao.services.consulta_usuario import (
     UsuarioNaoEncontradoError,
@@ -67,6 +68,13 @@ from apps.provedores.excecoes import (
 )
 
 logger = logging.getLogger(__name__)
+
+_MOTIVOS_ACESSO = {
+    "integracao",
+    "timeout",
+    "emissao_recusada",
+    "resposta_invalida",
+}
 
 _ERRO_SQL = (
     "Houve um problema na conexão com o banco do EOL. "
@@ -120,6 +128,11 @@ class PermissoesPerfilView(APIView):
                 entrada.validated_data["perfil"]
             )
         except ConsultaPermissoesPerfilError as erro:
+            registrar_falha(
+                "permissoes_perfil_sgp",
+                erro,
+                motivo="timeout" if erro.status == 504 else "integracao",
+            )
             return Response({"erro": str(erro)}, status=erro.status)
         return Response(permissoes) if permissoes else Response(status=204)
 
@@ -378,16 +391,20 @@ class DadosAcessoSGPView(APIView):
             return Response(DadosAcessoSGPResponseSerializer(dados).data)
 
         except DadosAcessoSGPError as erro:
-            logger.warning(
-                "Falha na autorização do SGP (%s).",
-                str(erro),
-            )
+            motivo = str(erro)
+            if motivo == "usuario_nao_encontrado":
+                logger.warning("Falha na autorização do SGP (%s).", motivo)
+            else:
+                registrar_falha(
+                    "dados_acesso_sgp",
+                    erro,
+                    motivo=(
+                        motivo if motivo in _MOTIVOS_ACESSO else "inesperado"
+                    ),
+                )
 
         except Exception as erro:
-            logger.error(
-                "Falha técnica inesperada na autorização do SGP (%s).",
-                type(erro).__name__,
-            )
+            registrar_falha("dados_acesso_sgp", erro, motivo="inesperado")
 
         return Response(
             _ERRO_GERAL,

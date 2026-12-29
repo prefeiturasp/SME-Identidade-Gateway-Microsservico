@@ -4,7 +4,15 @@ import logging
 
 import httpx
 from django.conf import settings
-from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
+from drf_spectacular.utils import (
+    OpenApiExample,
+    OpenApiParameter,
+    OpenApiResponse,
+    OpenApiTypes,
+    extend_schema,
+)
+from keycloak.exceptions import KeycloakError
+from requests.exceptions import Timeout
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -30,8 +38,12 @@ from apps.autenticacao.api.serializers import (
 )
 from apps.autenticacao.api_key import AutenticacaoApiKey
 from apps.autenticacao.gatilho_auditoria import disparar_gatilho
-from apps.autenticacao.keycloak_admin import ERRO_USUARIO_NAO_ENCONTRADO
+from apps.autenticacao.keycloak_admin import (
+    ERRO_USUARIO_NAO_ENCONTRADO,
+    EmissaoTokenError,
+)
 from apps.core.api_clients import get_api_client
+from apps.core.diagnostico import cadeia_excecoes, registrar_falha
 from apps.core.http import resposta_do_servico
 
 logger = logging.getLogger(__name__)
@@ -42,6 +54,33 @@ _TOKEN_MS_TIMEOUT = {"erro": "token-ms timeout"}
 _client = get_api_client("token")
 
 
+def _falha_login(erro: Exception) -> Response:
+    """Separa timeout de falha de integração sem expor o erro do provedor.
+
+    Args:
+        erro: Falha da consulta de usuário ou da emissão do token.
+
+    Returns:
+        Resposta HTTP com mensagem segura para o consumidor.
+    """
+    timeout = any(
+        isinstance(causa, (Timeout, TimeoutError))
+        or (isinstance(causa, KeycloakError) and causa.response_code == 504)
+        for causa in cadeia_excecoes(erro)
+    )
+    registrar_falha(
+        "login", erro, motivo="timeout" if timeout else "integracao"
+    )
+    if timeout:
+        return Response(
+            {"detalhe": "Tempo limite do provedor de identidade excedido."},
+            status=504,
+        )
+    return Response(
+        {"detalhe": "Provedor de identidade indisponível."}, status=502
+    )
+
+
 class LoginView(APIView):
     """Autentica um usuário no Keycloak e retorna os tokens OIDC."""
 
@@ -49,7 +88,32 @@ class LoginView(APIView):
 
     @extend_schema(
         request=LoginRequestSerializer,
-        responses=LoginResponseSerializer,
+        examples=[
+            OpenApiExample(
+                "Credenciais do usuário",
+                value={"login": "", "senha": ""},
+                request_only=True,
+            )
+        ],
+        responses={
+            200: LoginResponseSerializer,
+            204: OpenApiResponse(description="Usuário não encontrado."),
+            400: OpenApiResponse(
+                OpenApiTypes.OBJECT, description="Entrada inválida."
+            ),
+            401: OpenApiResponse(
+                OpenApiTypes.OBJECT,
+                description="Credenciais ou API Key inválidas.",
+            ),
+            502: OpenApiResponse(
+                OpenApiTypes.OBJECT,
+                description="Falha no provedor de identidade.",
+            ),
+            504: OpenApiResponse(
+                OpenApiTypes.OBJECT,
+                description="Tempo limite do provedor excedido.",
+            ),
+        },
         tags=["Autenticação"],
     )
     def post(self, request: Request) -> Response:
@@ -64,19 +128,34 @@ class LoginView(APIView):
         Returns:
             Identidade autenticada e tokens OIDC do Keycloak;
             ``401`` se a senha for inválida; ``204`` (sem corpo) se o
-            login não existir no Keycloak.
+            login não existir no Keycloak. Falhas do provedor retornam
+            ``504`` por tempo limite ou ``502`` nas demais falhas técnicas.
+
+        Raises:
+            ValidationError: Se as credenciais não forem preenchidas.
         """
         entrada = LoginRequestSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
 
-        resultado = keycloak_admin.autenticar(
-            entrada.validated_data["login"],
-            entrada.validated_data["senha"],
-        )
+        try:
+            resultado = keycloak_admin.autenticar(
+                entrada.validated_data["login"],
+                entrada.validated_data["senha"],
+            )
+        except (KeycloakError, EmissaoTokenError, OSError) as erro:
+            return _falha_login(erro)
         if not resultado["autenticado"]:
             if resultado.get("erro") == ERRO_USUARIO_NAO_ENCONTRADO:
                 return Response(status=204)
-            return Response({"detalhe": resultado["erro"]}, status=401)
+            return Response(
+                {"detalhe": "Usuário ou senha incorretos."}, status=401
+            )
+
+        if not all(
+            isinstance(resultado.get(campo), str) and resultado[campo].strip()
+            for campo in ("access_token", "refresh_token")
+        ):
+            return _falha_login(EmissaoTokenError())
 
         disparar_gatilho(
             settings.KEYCLOAK_REALM,
