@@ -30,7 +30,7 @@ class ResumoUsuarioSGP:
 
     id: UUID
     nome: str
-    numeroDocumento: str | None
+    numero_documento: str | None
     login: str
 
 
@@ -113,7 +113,7 @@ class ConsultaUsuarioSGPService:
                 return ResumoUsuarioSGP(
                     id=_obter_id_coresso(conta),
                     nome=conta.nome,
-                    numeroDocumento=conta.cpf,
+                    numero_documento=conta.cpf,
                     login=conta.login,
                 )
 
@@ -137,7 +137,7 @@ class ConsultaUsuarioSGPService:
             return ResumoUsuarioSGP(
                 id=_obter_id_coresso(conta),
                 nome=vinculo.nome,
-                numeroDocumento=vinculo.cpf,
+                numero_documento=vinculo.cpf,
                 login=login,
             )
         except (TempoLimiteConsultaError, TempoLimiteProvedorError) as erro:

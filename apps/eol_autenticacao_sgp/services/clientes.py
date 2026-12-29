@@ -11,7 +11,7 @@ from apps.core.api_clients import (
 
 _RESUMO_RF = "/api/v1/professores/servidores/resumo/"
 _RESUMO_CPF = "/api/v1/funcionarios/resumo/"
-_CPF = re.compile(r"[0-9]{11}")
+_CPF = re.compile(r"\d{11}", re.ASCII)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,8 +72,6 @@ def _ler_vinculo(
 
     if rf != (None if por_cpf else login):
         raise ConsultaServicoError("professores")
-    if cpf is not None and not isinstance(cpf, str):
-        raise ConsultaServicoError("professores")
     if nome is not None and not isinstance(nome, str):
         raise ConsultaServicoError("professores")
     if tipo_escola is not None and (
@@ -81,14 +79,25 @@ def _ler_vinculo(
     ):
         raise ConsultaServicoError("professores")
 
-    cpf = (cpf or "").strip()
-    if cpf:
-        cpf = cpf.replace(".", "").replace("-", "")
-        if not _CPF.fullmatch(cpf) or (por_cpf and cpf != login):
-            raise ConsultaServicoError("professores")
-
     return VinculoResumoSGP(
         nome=(nome or "").strip() or None,
-        cpf=cpf or None,
+        cpf=_normalizar_cpf(cpf, login, por_cpf=por_cpf),
         tipo_escola=tipo_escola or 0,
     )
+
+
+def _normalizar_cpf(cpf: object, login: str, *, por_cpf: bool) -> str | None:
+    """Normaliza o CPF e valida a correspondência em consultas por CPF."""
+    if cpf is None:
+        return None
+    if not isinstance(cpf, str):
+        raise ConsultaServicoError("professores")
+
+    cpf = cpf.strip()
+    if not cpf:
+        return None
+
+    cpf = cpf.replace(".", "").replace("-", "")
+    if not _CPF.fullmatch(cpf) or (por_cpf and cpf != login):
+        raise ConsultaServicoError("professores")
+    return cpf

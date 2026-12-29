@@ -207,5 +207,7 @@ class ObterResumoResponseSerializer(serializers.Serializer):
         read_only=True, help_text="UUID de compatibilidade com o CoreSSO."
     )
     nome = serializers.CharField(allow_blank=True, read_only=True)
-    numeroDocumento = serializers.CharField(allow_null=True, read_only=True)
+    numeroDocumento = serializers.CharField(
+        source="numero_documento", allow_null=True, read_only=True
+    )
     login = serializers.CharField(read_only=True)

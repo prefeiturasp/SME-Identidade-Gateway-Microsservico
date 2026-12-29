@@ -139,7 +139,15 @@ def test_cria_por_cpf_e_reinicia_senha(integracoes: tuple) -> None:
     provedor.buscar_usuario_compatibilidade.side_effect = [None, externa]
     provedor.criar_usuario.return_value = externa
     professores.get.return_value = httpx.Response(
-        200, json=[{**_VINCULO, "Rf": None, "TipoEscola": 17}]
+        200,
+        json=[
+            {
+                **_VINCULO,
+                "Rf": None,
+                "Cpf": " 001.234.567-89 ",
+                "TipoEscola": 17,
+            }
+        ],
     )
 
     resposta = api.get(_url(_CPF))
@@ -227,6 +235,12 @@ def test_retorna_erro_geral_apos_conflito_de_criacao(
         httpx.Response(200, json={}),
         httpx.Response(200, json=[{**_VINCULO, "Rf": "12345"}]),
         httpx.Response(200, json=[{**_VINCULO, "TipoEscola": False}]),
+        pytest.param(
+            httpx.Response(
+                200, json=[{**_VINCULO, "Cpf": "\uff10" + _CPF[1:]}]
+            ),
+            id="cpf-com-digito-unicode",
+        ),
         httpx.Response(
             200, json=[_VINCULO, {**_VINCULO, "Cpf": "01234567899"}]
         ),
