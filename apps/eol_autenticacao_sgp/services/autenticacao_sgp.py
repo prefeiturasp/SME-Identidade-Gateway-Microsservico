@@ -305,29 +305,13 @@ def reiniciar_senha_usuario(
 ) -> DadosRetornoReiniciarSenhaSGP:
     """Reinicia a senha padrão SGP de um usuário existente.
 
-    Para contas existentes, usa o RF cadastrado ou o CPF quando ele coincide
-    com o login e a conta não tem RF. Se a conta estiver ausente, tenta
-    provisioná-la com os dados do EOL.
+    Buscando usuário por login, podendo ser RF ou CPF.
 
     Args:
-        login: RF ou CPF usado como login. A consulta utiliza seus dígitos.
-
-    Returns:
-        Resultado com código de sucesso e o RF normalizado, ou mensagem
-        nula se a consulta for por CPF. Se o cadastro estiver ausente
-        no provedor e no EOL, devolve o código e a mensagem de usuário
-        não encontrado.
+        login: Login cadastrado do usuário.
 
     Raises:
-        DadosAcessoSGPError: Se o login for inválido, faltarem dados no
-            cadastro ou na configuração, ou houver falha ao provisionar
-            a conta ou reiniciar a senha.
-        ProvedorIndisponivelError: Se falhar a obtenção do provedor ou a
-            busca inicial da conta.
-        TempoLimiteConsultaError: Se a busca de cadastro no EOL exceder
-            o tempo limite.
-        ConsultaServicoError: Se a consulta ao EOL falhar ou devolver
-            dados inválidos.
+        ProvedorIndisponivelError: Se a operação não puder ser concluída.
     """
     provedor = obter_provedor_identidade()
     identificador = capturar_somente_numeros_em_string(login)
@@ -344,13 +328,10 @@ def reiniciar_senha_usuario(
             identificador, False
         )
 
-    rf_ou_cpf = conta.rf
-    if not rf_ou_cpf and eh_cpf and conta.cpf == identificador:
-        rf_ou_cpf = conta.cpf
-
-    if not rf_ou_cpf or not conta.cpf or not conta.nome:
+    if not conta.rf or not conta.cpf or not conta.nome:
         raise DadosAcessoSGPError("integracao")
 
+    rf_ou_cpf = conta.rf if conta.rf else conta.cpf
     senha_padrao = prepara_senha_padrao_sgp(rf_ou_cpf)
 
     try:

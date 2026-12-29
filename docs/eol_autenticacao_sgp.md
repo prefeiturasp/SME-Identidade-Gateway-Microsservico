@@ -760,8 +760,7 @@ X-API-Key: <chave-do-gateway>
 
 4. Se o vínculo selecionado tiver nome e CPF, criar a conta no Provedor
    sem senha inicial. Para criar por RF, armazenar também o RF cadastral.
-   Para uma conta sem RF, esse fluxo usa o CPF cadastrado se ele coincidir
-   com o login.
+   Na criação por CPF, usar o CPF como login e deixar o RF ausente.
 
 ### Respostas da consulta de resumo
 

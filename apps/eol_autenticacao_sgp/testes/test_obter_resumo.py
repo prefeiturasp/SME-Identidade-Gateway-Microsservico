@@ -11,10 +11,7 @@ from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
 from rest_framework.test import APIClient
 
-from apps.eol_autenticacao_sgp.services import (
-    autenticacao_sgp,
-    consulta_usuario_sgp,
-)
+from apps.eol_autenticacao_sgp.services import consulta_usuario_sgp
 from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
     ContaJaExisteError,
@@ -48,10 +45,9 @@ _VINCULO = {"Rf": _RF, "Cpf": _CPF, "Nome": "Maria Silva", "TipoEscola": 1}
 def integracoes(
     settings: Any,
 ) -> Iterator[tuple[APIClient, MagicMock, MagicMock]]:
-    """Isola o HTTP do MS Professores e o provedor usados pelas views."""
+    """Isola o HTTP do MS Professores e o provedor usados na consulta."""
     settings.API_KEY = "chave-teste"
     settings.API_KEY_HEADER = "X-API-Key"
-    settings.EOL_AUTENTICACAO_SENHA_PADRAO_FORMATO = "Padrao{sufixo_login}"
     api = APIClient()
     api.credentials(HTTP_X_API_KEY="chave-teste")
 
@@ -60,7 +56,6 @@ def integracoes(
             consulta_usuario_sgp, "obter_provedor_identidade"
         ) as obter,
         patch("apps.core.api_clients.get_api_client") as cliente,
-        patch.object(autenticacao_sgp, "obter_provedor_identidade", obter),
     ):
         provedor = obter.return_value
         provedor.buscar_usuario_compatibilidade.return_value = None
@@ -132,12 +127,10 @@ def test_cria_por_rf_e_reaproveita_a_conta(
     )
 
 
-def test_cria_por_cpf_e_reinicia_senha(integracoes: tuple) -> None:
-    """Usa o resumo de contratos e permite reiniciar a senha sem RF."""
+def test_cria_por_cpf_sem_rf_e_sem_senha(integracoes: tuple) -> None:
+    """Cria a conta externa sem RF e sem senha inicial."""
     api, provedor, professores = integracoes
-    externa = replace(_CONTA, login=_CPF, rf=None)
-    provedor.buscar_usuario_compatibilidade.side_effect = [None, externa]
-    provedor.criar_usuario.return_value = externa
+    provedor.criar_usuario.return_value = replace(_CONTA, login=_CPF, rf=None)
     professores.get.return_value = httpx.Response(
         200,
         json=[
@@ -151,17 +144,14 @@ def test_cria_por_cpf_e_reinicia_senha(integracoes: tuple) -> None:
     )
 
     resposta = api.get(_url(_CPF))
-    reinicio = api.post(
-        reverse("eol-autenticacao-sgp-reiniciar-senha"),
-        {"login": _CPF},
-        format="multipart",
-    )
 
     assert resposta.status_code == 200
-    assert resposta.json()["login"] == _CPF
-    assert resposta.json()["numeroDocumento"] == _CPF
-    assert reinicio.status_code == 200
-    assert reinicio.json() == {"codigoRf": None}
+    assert resposta.json() == {
+        "id": _UUID,
+        "nome": "Maria Silva",
+        "numeroDocumento": _CPF,
+        "login": _CPF,
+    }
     professores.get.assert_called_once_with(_URL_CPF, params={"cpf": _CPF})
     provedor.criar_usuario.assert_called_once_with(
         login=_CPF,
@@ -170,9 +160,6 @@ def test_cria_por_cpf_e_reinicia_senha(integracoes: tuple) -> None:
         email=None,
         rf=None,
         cpf=_CPF,
-    )
-    provedor.reiniciar_senha.assert_called_once_with(
-        externa, "Padrao6789", False
     )
 
 
