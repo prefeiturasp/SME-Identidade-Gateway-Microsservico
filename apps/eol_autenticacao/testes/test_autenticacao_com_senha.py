@@ -10,7 +10,11 @@ import httpx
 import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
-from keycloak.exceptions import KeycloakAuthenticationError, KeycloakPostError
+from keycloak.exceptions import (
+    KeycloakAuthenticationError,
+    KeycloakGetError,
+    KeycloakPostError,
+)
 from rest_framework.test import APIClient
 
 if TYPE_CHECKING:
@@ -743,3 +747,25 @@ def test_funcoes_externas_vazias_ou_com_falha(
     integracoes.professores.get.assert_called_once_with(
         _USUARIO_EOL, params={"cpf": _CPF}
     )
+
+
+def test_timeout_keycloak_mantem_400_e_registra_causa(
+    integracoes: MagicMock,
+) -> None:
+    """Preserva o contrato EOL e registra o 504 da consulta da conta."""
+    integracoes.admin.get_users.side_effect = KeycloakGetError(
+        "conteudo-privado", 504
+    )
+    with patch("apps.core.diagnostico.logger") as log:
+        resposta = _requisitar()
+
+    assert resposta.status_code == 400
+    assert resposta.json() == _FALHA_TECNICA
+    campos = log.error.call_args.kwargs
+    assert campos["operacao"] == "autenticar_eol"
+    assert campos["motivo"] == "timeout"
+    assert campos["upstream_status_code"] == 504
+    assert campos["causa"] == "KeycloakGetError"
+    assert "conteudo-privado" not in str(log.mock_calls)
+    assert _RF not in str(log.mock_calls)
+    assert _SENHA not in str(log.mock_calls)

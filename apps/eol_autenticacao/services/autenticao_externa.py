@@ -248,8 +248,13 @@ def _validar_senha_externa(
         ConsultaKeycloakExternaError: Se ocorrer falha técnica ou
             erro de autenticação não equivalente a senha incorreta.
     """
+    falha_token = None
     try:
         resultado = keycloak_admin.autenticar(username, senha or "")
+    except keycloak_admin.EmissaoTokenError as exc:
+        # O contrato legado distingue recusas pela mensagem do provedor.
+        falha_token = exc
+        resultado = {"autenticado": False, "erro": str(exc.__cause__)}
     except Exception as exc:
         raise ConsultaKeycloakExternaError(
             "Falha ao autenticar usuário no Keycloak."
@@ -281,7 +286,7 @@ def _validar_senha_externa(
 
     raise ConsultaKeycloakExternaError(
         "Keycloak não concluiu a autenticação do usuário."
-    )
+    ) from falha_token
 
 
 class ServicoAutenticacaoExterna:

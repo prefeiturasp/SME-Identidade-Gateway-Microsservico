@@ -107,9 +107,15 @@ class TestPermissoesPerfil(SimpleTestCase):
     def test_indisponibilidade_do_provedor(self) -> None:
         """Retorna erro neutro sem tentar traduzir uma consulta incompleta."""
         self.provedor.consultar.side_effect = ProvedorIndisponivelError()
-        with patch(CLIENTE) as fabrica:
+        with (
+            patch(CLIENTE) as fabrica,
+            patch("apps.core.diagnostico.logger") as log,
+        ):
             resposta = self.cliente.get(URL)
         assert resposta.status_code == 502
+        assert (
+            log.error.call_args.kwargs["operacao"] == "permissoes_perfil_sgp"
+        )
         fabrica.assert_not_called()
 
     def test_chave_ausente_ou_invalida(self) -> None:
