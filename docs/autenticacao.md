@@ -27,6 +27,11 @@ username exato, depois os atributos customizados `rf` e `cpf`, e por
 `POST /login/` autentica o usuário no Keycloak e retorna os dados da
 conta e os tokens OIDC.
 
+Envie `login` e `senha` como texto. O Gateway remove espaços nas extremidades
+do login e preserva a senha exatamente como digitada. Campos ausentes, nulos,
+vazios ou só com espaços e o par de exemplo `string`/`string` são recusados
+antes da consulta ao Keycloak. A validação se aplica apenas ao login nativo.
+
 ```json
 // POST /login/
 {
@@ -77,12 +82,28 @@ requested client`).
 | Situação | Status |
 |---|---|
 | Login não encontrado no Keycloak | `204 No Content` (sem corpo) |
-| Senha incorreta | `401` |
+| Entrada inválida no login | `400` com erros por campo ou `non_field_errors` |
+| Credenciais recusadas pelo Keycloak (`invalid_grant`) | `401` com mensagem genérica |
+| Falha técnica do provedor ou tokens ausentes no login | `502` |
+| Timeout na consulta da conta ou na emissão dos tokens | `504` |
 | Usuário não encontrado (`GET /usuarios/{login}/dados/`) | `204 No Content` (sem corpo) |
 
 `204` não tem corpo por definição do protocolo HTTP — o cliente distingue
 "não encontrado" (204) de "encontrado" (200 com corpo) só pelo status, sem
 mensagem de detalhe.
+
+### Diagnóstico de falhas
+
+O evento `falha_integracao_gateway` é emitido em nível `ERROR` pelo Sidecar SDK.
+Use `request_id` ou `trace.id`, quando disponíveis, para correlacionar a
+requisição. Consulte `operacao`, `motivo`, `excecoes`, `causa` e `pilha` para
+localizar a falha. O campo `upstream_status_code` registra o código HTTP
+quando a exceção do Keycloak o fornece. O evento omite mensagens brutas,
+credenciais, dados pessoais e corpos de resposta.
+
+Os contratos legados de autenticação EOL e de acesso e permissões do SGP
+permanecem iguais. Um timeout do Keycloak pode aparecer como `504` no log
+e resultar no `400` previsto pelo contrato de autenticação EOL.
 
 ### Funções em `keycloak_admin.py` (login)
 

@@ -1166,6 +1166,34 @@ class TestDadosAcessoSGPView:
 
         integracoes_acesso.token.post.assert_not_called()
 
+    def test_registra_causa_original_sem_expor_dados(
+        self,
+        cliente: APIClient,
+        integracoes_acesso: MagicMock,
+    ) -> None:
+        """Preserva o erro legado e localiza a falha antes da emissão."""
+        erro = ProvedorIndisponivelError("conteudo-privado")
+        erro.__cause__ = KeycloakError("conteudo-privado", 403)
+        integracoes_acesso.autorizacao.consultar.side_effect = erro
+
+        with patch("apps.core.diagnostico.logger") as log:
+            resposta = cliente.get(self._url())
+
+        self._conferir_erro_generico(resposta)
+        integracoes_acesso.token.post.assert_not_called()
+        log.error.assert_called_once()
+        campos = log.error.call_args.kwargs
+        assert campos["operacao"] == "dados_acesso_sgp"
+        assert campos["motivo"] == "integracao"
+        assert campos["upstream_status_code"] == 403
+        assert campos["excecoes"] == [
+            "DadosAcessoSGPError",
+            "ProvedorIndisponivelError",
+            "KeycloakError",
+        ]
+        assert "conteudo-privado" not in str(log.mock_calls)
+        assert _LOGIN_ACESSO not in str(log.mock_calls)
+
     def test_perfil_invalido(
         self,
         cliente: APIClient,

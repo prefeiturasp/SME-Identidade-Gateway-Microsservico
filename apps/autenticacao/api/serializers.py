@@ -7,22 +7,69 @@ para o roteamento ao SME-Identidade-Token-Microsservico enquanto
 este último está em desenvolvimento.
 """
 
+from typing import Any
+
 from rest_framework import serializers
 
 _AJUDA_LOGIN = "RF, CPF ou login do usuário."
 
 
+class _TextoCredencial(serializers.CharField):
+    """Exige texto e evita a conversão implícita de números em credenciais."""
+
+    default_error_messages = {
+        "required": "Este campo é obrigatório.",
+        "null": "Preencha este campo.",
+        "blank": "Preencha este campo.",
+        "invalid": "Informe um texto.",
+    }
+
+    def to_internal_value(self, data: object) -> str:
+        """Valida o tipo e o conteúdo antes de aplicar a normalização.
+
+        Args:
+            data: Valor recebido no campo.
+
+        Returns:
+            Texto validado pelo campo.
+
+        Raises:
+            serializers.ValidationError: Se o valor não for texto preenchido.
+        """
+        if not isinstance(data, str):
+            self.fail("invalid")
+        if not data.strip():
+            self.fail("blank")
+        return super().to_internal_value(data)
+
+
 class LoginRequestSerializer(serializers.Serializer):
-    """Credenciais recebidas para autenticação de um usuário.
+    """Valida as credenciais do login nativo antes de consultar o provedor."""
 
-    Equivale ao ``AutenticacaoDto`` do legado
-    (``POST /api/v1/autenticacao``).
-    """
-
-    login = serializers.CharField(help_text=_AJUDA_LOGIN)
-    senha = serializers.CharField(
-        write_only=True, help_text="Senha em texto plano (transporte HTTPS)."
+    login = _TextoCredencial(help_text=_AJUDA_LOGIN)
+    senha = _TextoCredencial(
+        write_only=True,
+        trim_whitespace=False,
+        help_text="Senha do usuário, incluindo eventuais espaços.",
     )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Rejeita apenas o par de exemplo gerado pelo Swagger.
+
+        Args:
+            attrs: Credenciais já validadas por campo.
+
+        Returns:
+            Credenciais para autenticação.
+
+        Raises:
+            serializers.ValidationError: Se o exemplo não foi preenchido.
+        """
+        if attrs["login"] == "string" and attrs["senha"] == "string":
+            raise serializers.ValidationError(
+                "Substitua os valores de exemplo pelo login e pela senha."
+            )
+        return attrs
 
 
 class LogoutRequestSerializer(serializers.Serializer):
