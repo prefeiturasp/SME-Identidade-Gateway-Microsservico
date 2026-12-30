@@ -101,8 +101,7 @@ export default defineConfig({
 
     specPattern: ["cypress/e2e/**/*.feature"],
 
-    excludeSpecPattern: [
-      "cypress/e2e/ui/dashboard.feature",
+    excludeSpecPattern: [    
       "cypress/e2e/ui/validar_novo_realm.feature",
     ],
 
