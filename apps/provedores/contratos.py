@@ -52,6 +52,42 @@ class ProvedorAutorizacao(Protocol):
         """Retorna recursos e nomes das ações concedidas ao perfil."""
         ...
 
+    def atribuir_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Atribue um perfil à conta quando ainda não estiver associado.
+
+        Args:
+            usuario_id: Identificador interno da conta no provedor.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema ao qual pertence o perfil.
+
+        Raises:
+            ProvedorIndisponivelError: Se a atribuição não for concluída.
+        """
+        ...
+
+    def remover_perfil(
+        self,
+        usuario_id: str,
+        perfil: UUID,
+        sistema: int = 1000,
+    ) -> None:
+        """Remove um perfil da conta quando estiver associado.
+
+        Args:
+            usuario_id: Identificador interno da conta no provedor.
+            perfil: GUID original do perfil no CoreSSO.
+            sistema: Código do sistema de origem.
+
+        Raises:
+            ProvedorIndisponivelError: Se a remoção não for concluída.
+        """
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class UsuarioIdentidadeCompatibilidade(UsuarioIdentidade):
@@ -193,25 +229,45 @@ class ProvedorIdentidade(Protocol):
         """
         ...
 
+    def alterar_email(
+        self,
+        conta: UsuarioIdentidade,
+        email: str,
+    ) -> None:
+        """Atualiza o e-mail da conta.
+
+        Args:
+            conta: Conta identificada no provedor.
+            email: Novo endereço de e-mail.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        ...
+
     def criar_usuario(
         self,
         *,
         login: str,
-        senha: str,
+        senha: str | None,
         nome: str,
         email: str | None,
-        rf: str,
+        rf: str | None,
         cpf: str,
+        com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
         """Provisiona uma conta a partir do cadastro do EOL.
 
         Args:
             login: Login desejado para a conta.
-            senha: Senha inicial da conta.
+            senha: Senha inicial. Use None para criar a conta sem senha.
             nome: Nome completo do usuário.
             email: Endereço cadastrado, quando disponível.
-            rf: Registro funcional confirmado no EOL.
+            rf: Registro funcional confirmado no EOL, ou None para uma
+                conta externa sem RF.
             cpf: CPF confirmado no EOL.
+            com_senha_temporaria: Indica se a senha fornecida é temporária.
 
         Returns:
             Conta criada com identificador de compatibilidade persistido.
@@ -239,5 +295,68 @@ class ProvedorIdentidade(Protocol):
         Raises:
             TempoLimiteProvedorError: Se a operação exceder o tempo limite.
             ProvedorIndisponivelError: Se a validação falhar tecnicamente.
+        """
+        ...
+
+    def reiniciar_senha(
+        self,
+        conta: UsuarioIdentidade,
+        senha: str,
+        temporaria: bool = True,
+    ) -> None:
+        """Reinicia a senha da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            senha: Senha padrão.
+            temporaria: Indica se a senha deve ser temporária.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        ...
+
+    def limpar_historico_senhas_por_usuario(
+        self,
+        conta_id: str,
+    ) -> int:
+        """Limpa o histórico de senhas do usuário no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Returns:
+            Quantidade de registros removidos do histórico.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a operação falhar tecnicamente.
+        """
+        ...
+
+    def ativar_usuario(self, conta_id: str) -> None:
+        """Ativa a conta no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        ...
+
+    def obter_id_por_coresso(self, usuario_id: UUID) -> str | None:
+        """Consulta o identificador da conta pelo UUID do CoreSSO.
+
+        Args:
+            usuario_id: Identificador original do usuário no CoreSSO.
+
+        Returns:
+            Identificador interno da conta no provedor ou None quando ausente.
+
+        Raises:
+            ProvedorIndisponivelError: Se a consulta falhar ou for ambígua.
         """
         ...

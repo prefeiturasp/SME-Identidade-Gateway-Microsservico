@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from django.test import override_settings
@@ -253,3 +254,114 @@ def test_configuracao_invalida_nao_expoe_erro_de_importacao() -> None:
     """Uma configuração indisponível usa o erro neutro da aplicação."""
     with pytest.raises(ProvedorIndisponivelError):
         obter_provedor_identidade()
+
+
+@pytest.mark.parametrize("ativo", [True, False])
+@pytest.mark.parametrize(
+    "id_coresso",
+    [_ID_CORESSO, _ID_CORESSO.upper()],
+)
+def test_obtem_id_por_coresso(
+    admin: MagicMock,
+    ativo: bool,
+    id_coresso: str,
+) -> None:
+    """Localiza a conta pelo identificador original, inclusive inativa."""
+    admin.get_users.return_value = [
+        {
+            "id": "conta-1",
+            "enabled": ativo,
+            "attributes": {
+                "id_coresso": [id_coresso],
+            },
+        }
+    ]
+
+    resultado = ProvedorKeycloak().obter_id_por_coresso(
+        UUID(_ID_CORESSO)
+    )
+
+    assert resultado == "conta-1"
+
+    admin.get_users.assert_called_once_with(
+        query={
+            "q": f"id_coresso:{_ID_CORESSO}",
+            "exact": True,
+            "max": 2,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "usuarios",
+    [
+        [],
+        [
+            {
+                "id": "conta-1",
+                "attributes": {
+                    "id_coresso": [
+                        "aaaaaaaa-0000-0000-0000-000000000001",
+                    ],
+                },
+            }
+        ],
+    ],
+)
+def test_id_coresso_nao_encontrado(
+    admin: MagicMock,
+    usuarios: list[dict],
+) -> None:
+    """Retorna None quando não houver uma conta correspondente."""
+    admin.get_users.return_value = usuarios
+
+    assert (
+        ProvedorKeycloak().obter_id_por_coresso(UUID(_ID_CORESSO))
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "usuarios",
+    [
+        {},
+        ["usuario-invalido"],
+        [
+            {
+                "id": "",
+                "attributes": {"id_coresso": [_ID_CORESSO]},
+            }
+        ],
+        [
+            {
+                "id": "conta-1",
+                "attributes": {"id_coresso": [_ID_CORESSO]},
+            },
+            {
+                "id": "conta-2",
+                "attributes": {"id_coresso": [_ID_CORESSO]},
+            },
+        ],
+    ],
+)
+def test_id_coresso_com_resposta_invalida_ou_ambigua(
+    admin: MagicMock,
+    usuarios: object,
+) -> None:
+    """Interrope a resolução de contas inválidas ou ambíguas."""
+    admin.get_users.return_value = usuarios
+
+    with pytest.raises(ProvedorIndisponivelError):
+        ProvedorKeycloak().obter_id_por_coresso(UUID(_ID_CORESSO))
+
+
+def test_falha_na_consulta_por_id_coresso(
+    admin: MagicMock,
+) -> None:
+    """Traduz uma falha técnica durante a consulta da conta."""
+    admin.get_users.side_effect = KeycloakGetError(
+        response_code=503,
+    )
+
+    with pytest.raises(ProvedorIndisponivelError):
+        ProvedorKeycloak().obter_id_por_coresso(UUID(_ID_CORESSO))

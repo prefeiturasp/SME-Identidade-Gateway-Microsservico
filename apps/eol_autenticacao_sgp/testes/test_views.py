@@ -7,20 +7,24 @@ from collections.abc import Generator
 from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock, call, patch
+from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
 import pytest
 from django.urls import reverse
 from drf_spectacular.generators import SchemaGenerator
-from keycloak.exceptions import KeycloakError
+from keycloak.exceptions import KeycloakError, KeycloakPutError
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from apps.eol_autenticacao_sgp.services import ConsultaAbrangenciaError
+from apps.eol_autenticacao_sgp.services.autenticacao_sgp import (
+    ConsultaAbrangenciaError,
+)
 from apps.provedores.contratos import UsuarioIdentidadeCompatibilidade
 from apps.provedores.excecoes import (
+    ContaNaoEncontradaError,
     ProvedorIndisponivelError,
     TempoLimiteProvedorError,
 )
@@ -56,7 +60,7 @@ _DADOS_DRE = {
 _ROTA_ACESSO = "eol-autenticacao-sgp-dados-acesso"
 _LOGIN_ACESSO = "1234567"
 _PERFIL_ACESSO = UUID("aaaaaaaa-0000-0000-0000-000000000001")
-_SERVICO_ACESSO = "apps.eol_autenticacao_sgp.services"
+_SERVICO_ACESSO = "apps.eol_autenticacao_sgp.services.autenticacao_sgp"
 
 _EMISSAO_ACESSO = "/identidade-token/api/v1/token/sgp/"
 
@@ -108,6 +112,33 @@ _ENTRADA_ACESSO = {
     "login_adm": None,
     "nome_adm": None,
 }
+
+_ROTA_ALTERAR_EMAIL_SGP = "eol-autenticacao-sgp-alterar-email"
+_ROTA_USUARIO_EXISTE_SGP = "eol-autenticacao-sgp-usuario-existe-coresso"
+
+_LOGIN_SGP = "1234567"
+_EMAIL_ANTIGO_SGP = "antigo@example.com"
+_EMAIL_NOVO_SGP = "novo@example.com"
+
+_DADOS_ALTERAR_EMAIL_SGP = {
+    "Usuario": _LOGIN_SGP,
+    "Email": _EMAIL_NOVO_SGP,
+}
+
+_ERRO_SQL = (
+    "Houve um problema na conexão com o banco do EOL. "
+    "Por favor, contate a SME."
+)
+
+_ID_USUARIO_CJ = "996268ee-39e3-e199-a791-00155d02e799"
+
+_SERVICO_ATRIBUICAO_CJ = (
+    "apps.eol_autenticacao_sgp.api.views.atribuir_perfil_cj"
+)
+
+_SERVICO_REMOCAO_CJ = (
+    "apps.eol_autenticacao_sgp.api.views.remover_perfil_cj"
+)
 
 
 def _url_validar_email_existente_sgp(
@@ -172,6 +203,24 @@ def integracoes_acesso(
     ):
         integracoes.obter_cliente = obter_cliente
         yield integracoes
+
+
+@pytest.fixture
+def admin_sgp(settings: Any) -> Generator[MagicMock, None, None]:
+    """Isola a integração administrativa com o Keycloak."""
+    settings.PROVEDOR_IDENTIDADE = "apps.provedores.keycloak.ProvedorKeycloak"
+
+    with patch(_OBTER_ADMIN) as obter:
+        admin = obter.return_value
+        admin.get_users.return_value = [
+            {
+                "id": "conta-1",
+                "username": _LOGIN_SGP,
+                "email": _EMAIL_ANTIGO_SGP,
+                "enabled": True,
+            }
+        ]
+        yield admin
 
 
 def _url(login: str = "1234567") -> str:
@@ -1277,3 +1326,654 @@ class TestDadosAcessoSGPView:
         consulta.assert_not_called()
 
         integracoes_acesso.token.post.assert_not_called()
+
+
+class TestAlterarEmailSGPView:
+    """Valida a alteração de e-mail conforme o contrato legado."""
+
+    @pytest.mark.parametrize("ativo", [True, False])
+    @pytest.mark.parametrize(
+        "email_atual",
+        [_EMAIL_ANTIGO_SGP, _EMAIL_NOVO_SGP, None],
+    )
+    def test_altera_email(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        ativo: bool,
+        email_atual: str | None,
+    ) -> None:
+        """Altera o e-mail independentemente da situação da conta."""
+        admin_sgp.get_users.return_value[0].update(
+            {
+                "enabled": ativo,
+                "email": email_atual,
+            }
+        )
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            _DADOS_ALTERAR_EMAIL_SGP,
+            format="multipart",
+        )
+
+        payload: dict[str, str | bool] = {
+            "email": _EMAIL_NOVO_SGP,
+        }
+
+        if email_atual != _EMAIL_NOVO_SGP:
+            payload["emailVerified"] = False
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.get_users.assert_called_once_with(
+            query={
+                "username": _LOGIN_SGP,
+                "exact": True,
+            },
+        )
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload=payload,
+        )
+        admin_sgp.get_user.assert_not_called()
+        admin_sgp.send_verify_email.assert_not_called()
+
+    def test_nao_valida_formato_do_email(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+    ) -> None:
+        """Não aplica validação de formato inexistente no legado."""
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            {
+                "Usuario": _LOGIN_SGP,
+                "Email": "email-sem-formato",
+            },
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload={
+                "email": "email-sem-formato",
+                "emailVerified": False,
+            },
+        )
+
+    @pytest.mark.parametrize(
+        ("dados", "campos"),
+        [
+            ({}, ["Usuario", "Email"]),
+            (
+                {"Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP},
+                ["Email"],
+            ),
+            (
+                {"Usuario": "", "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": "   ", "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP, "Email": ""},
+                ["Email"],
+            ),
+            (
+                {"Usuario": _LOGIN_SGP, "Email": "   "},
+                ["Email"],
+            ),
+            (
+                {"login": _LOGIN_SGP, "Email": _EMAIL_NOVO_SGP},
+                ["Usuario"],
+            ),
+        ],
+    )
+    def test_campos_obrigatorios(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        dados: dict[str, str],
+        campos: list[str],
+    ) -> None:
+        """Rejeita os parâmetros obrigatórios ausentes ou vazios."""
+        mensagens = {
+            "Usuario": "É necessario informar o usuário",
+            "Email": "É necessario informar o novo e-mail",
+        }
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            dados,
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == {
+            campo: [mensagens[campo]] for campo in campos
+        }
+
+        admin_sgp.get_users.assert_not_called()
+        admin_sgp.update_user.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("erro", "codigo_esperado"),
+        [
+            (KeycloakPutError(response_code=400), 400),
+            (KeycloakPutError(response_code=404), 200),
+            (KeycloakPutError(response_code=409), 400),
+            (KeycloakPutError(response_code=503), 400),
+            (KeycloakPutError(response_code=504), 400),
+            (KeycloakError("Falha de comunicação"), 400),
+            (OSError("Falha de conexão"), 400),
+            (TimeoutError("Tempo limite excedido"), 400),
+        ],
+    )
+    def test_falha_na_alteracao(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        erro: Exception,
+        codigo_esperado: int,
+    ) -> None:
+        """Converte falhas de alteração para o contrato legado."""
+        admin_sgp.update_user.side_effect = erro
+
+        resposta = cliente.post(
+            reverse(_ROTA_ALTERAR_EMAIL_SGP),
+            _DADOS_ALTERAR_EMAIL_SGP,
+            format="multipart",
+        )
+
+        assert resposta.status_code == codigo_esperado
+
+        if codigo_esperado == status.HTTP_400_BAD_REQUEST:
+            assert resposta.json() == _ERRO_GERAL
+        else:
+            assert resposta.content == b""
+
+        admin_sgp.update_user.assert_called_once()
+        admin_sgp.send_verify_email.assert_not_called()
+
+
+class TestUsuarioExisteCoreSSOView:
+    """Valida a consulta de existência conforme o contrato legado."""
+
+    @pytest.mark.parametrize("ativo", [True, False])
+    @pytest.mark.parametrize(
+        "login",
+        ["1234567", "01234567890"],
+    )
+    def test_usuario_existente(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        ativo: bool,
+        login: str,
+    ) -> None:
+        """Retorna sucesso para contas ativas e inativas."""
+        admin_sgp.get_users.return_value[0].update(
+            {
+                "username": login,
+                "enabled": ativo,
+            }
+        )
+
+        resposta = cliente.post(
+            reverse(_ROTA_USUARIO_EXISTE_SGP),
+            {"usuario": login},
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        admin_sgp.get_users.assert_called_once_with(
+            query={
+                "username": login,
+                "exact": True,
+            },
+        )
+        admin_sgp.update_user.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "dados",
+        [
+            {},
+            {"usuario": ""},
+            {"usuario": "   "},
+            {"login": _LOGIN_SGP},
+        ],
+    )
+    def test_usuario_obrigatorio(
+        self,
+        cliente: APIClient,
+        admin_sgp: MagicMock,
+        dados: dict[str, str],
+    ) -> None:
+        """Retorna a mensagem legada quando o login for inválido."""
+        resposta = cliente.post(
+            reverse(_ROTA_USUARIO_EXISTE_SGP),
+            dados,
+            format="multipart",
+        )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == "O usuário é obrigatorio"
+
+        admin_sgp.get_users.assert_not_called()
+        admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados", "codigo_esperado"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            _DADOS_ALTERAR_EMAIL_SGP,
+            200,
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"usuario": _LOGIN_SGP},
+            404,
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "usuarios",
+    [
+        [],
+        [
+            {
+                "id": "outra-conta",
+                "username": "12345678",
+            }
+        ],
+    ],
+)
+def test_endpoints_sgp_usuario_inexistente(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+    codigo_esperado: int,
+    usuarios: list[dict[str, str]],
+) -> None:
+    """Retorna o status legado quando não houver login correspondente."""
+    admin_sgp.get_users.return_value = usuarios
+
+    resposta = cliente.post(
+        reverse(rota),
+        dados,
+        format="multipart",
+    )
+
+    assert resposta.status_code == codigo_esperado
+    assert resposta.content == b""
+
+    admin_sgp.get_users.assert_called_once_with(
+        query={
+            "username": _LOGIN_SGP,
+            "exact": True,
+        },
+    )
+    admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            _DADOS_ALTERAR_EMAIL_SGP,
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"usuario": _LOGIN_SGP},
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "erro",
+    [
+        KeycloakError("Falha interna", response_code=503),
+        TimeoutError("Tempo limite excedido"),
+    ],
+)
+def test_endpoints_sgp_falha_na_consulta(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+    erro: Exception,
+) -> None:
+    """Não interpreta indisponibilidade como usuário inexistente."""
+    admin_sgp.get_users.side_effect = erro
+
+    resposta = cliente.post(
+        reverse(rota),
+        dados,
+        format="multipart",
+    )
+
+    assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+    assert resposta.json() == _ERRO_GERAL
+
+    admin_sgp.get_users.assert_called_once()
+    admin_sgp.update_user.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rota", "dados"),
+    [
+        (
+            _ROTA_ALTERAR_EMAIL_SGP,
+            {
+                "usuario": _LOGIN_SGP,
+                "email": _EMAIL_NOVO_SGP,
+            },
+        ),
+        (
+            _ROTA_USUARIO_EXISTE_SGP,
+            {"Usuario": _LOGIN_SGP},
+        ),
+    ],
+)
+def test_endpoints_sgp_recebem_formulario_urlencoded(
+    cliente: APIClient,
+    admin_sgp: MagicMock,
+    rota: str,
+    dados: dict[str, str],
+) -> None:
+    """Aceita formulário sem diferenciar a caixa dos campos."""
+    resposta = cliente.post(
+        reverse(rota),
+        data=urlencode(dados),
+        content_type="application/x-www-form-urlencoded",
+    )
+
+    assert resposta.status_code == status.HTTP_200_OK
+    assert resposta.content == b""
+
+    admin_sgp.get_users.assert_called_once_with(
+        query={
+            "username": _LOGIN_SGP,
+            "exact": True,
+        },
+    )
+
+    if rota == _ROTA_ALTERAR_EMAIL_SGP:
+        admin_sgp.update_user.assert_called_once_with(
+            user_id="conta-1",
+            payload={
+                "email": _EMAIL_NOVO_SGP,
+                "emailVerified": False,
+            },
+        )
+    else:
+        admin_sgp.update_user.assert_not_called()
+
+
+class TestAtribuirPerfilCJView:
+    """Valida o contrato HTTP da atribuição do perfil Professor CJ."""
+
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            "application/json",
+            "application/json-patch+json",
+        ],
+    )
+    def test_atribui_perfil_com_sucesso(
+        self,
+        cliente: APIClient,
+        content_type: str,
+    ) -> None:
+        """Retorna HTTP 200 sem corpo após a atribuição."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type=content_type,
+            )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        servico.assert_called_once_with(UUID(_ID_USUARIO_CJ))
+
+    @pytest.mark.parametrize(
+        ("usuario_id", "mensagem"),
+        [
+            (str(UUID(int=0)), _ERRO_SQL),
+            ("", "È obrigatorio informar o id do usuário"),
+            ("   ", "È obrigatorio informar o id do usuário"),
+            (None, "È obrigatorio informar o id do usuário"),
+            ("guid-invalido", _ERRO_GERAL),
+            ({"usuarioId": _ID_USUARIO_CJ}, _ERRO_GERAL),
+        ],
+    )
+    def test_identificador_invalido(
+        self,
+        cliente: APIClient,
+        usuario_id: object,
+        mensagem: str,
+    ) -> None:
+        """Preserva as mensagens de validação do endpoint."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == mensagem
+
+        servico.assert_not_called()
+
+    def test_usuario_nao_encontrado(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem esperada para identificador inexistente."""
+        with patch(
+            _SERVICO_ATRIBUICAO_CJ,
+            side_effect=ContaNaoEncontradaError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_SQL
+
+    def test_falha_inesperada(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem geral quando a integração falhar."""
+        with patch(
+            _SERVICO_ATRIBUICAO_CJ,
+            side_effect=RuntimeError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_GERAL
+
+    def test_api_key_ausente(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Impede a atribuição sem autenticação."""
+        cliente.credentials()
+
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
+
+        servico.assert_not_called()
+
+    def test_json_malformado(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Rejeita um corpo JSON malformado antes da atribuição."""
+        with patch(_SERVICO_ATRIBUICAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-atribuir-perfil-cj"),
+                data=_ID_USUARIO_CJ,
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+
+        servico.assert_not_called()
+
+    def test_schema_recebe_string_json(self) -> None:
+        """Documenta o corpo da requisição como uma string JSON."""
+        schema = SchemaGenerator().get_schema(
+            request=None,
+            public=True,
+        )
+
+        assert schema is not None
+
+        operacao = schema["paths"][
+            "/identidade-gateway/api/v1/eol-autenticacao-sgp/"
+            "AtribuirPerfilCJ"
+        ]["post"]
+
+        entrada = operacao["requestBody"]["content"]["application/json"]
+
+        assert entrada["schema"]["type"] == "string"
+        assert "200" in operacao["responses"]
+        assert "400" in operacao["responses"]
+        assert "401" in operacao["responses"]
+
+
+class TestRemoverPerfilCJView:
+    """Valida o contrato HTTP da remoção do perfil Professor CJ."""
+
+    @pytest.mark.parametrize(
+        "usuario_id",
+        [
+            _ID_USUARIO_CJ,
+            _ID_USUARIO_CJ.upper(),
+            str(UUID(int=0)),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "content_type",
+        [
+            "application/json",
+            "application/json-patch+json",
+        ],
+    )
+    def test_remove_perfil_com_sucesso(
+        self,
+        cliente: APIClient,
+        usuario_id: str,
+        content_type: str,
+    ) -> None:
+        """Retorna HTTP 200 sem corpo após concluir a operação."""
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type=content_type,
+            )
+
+        assert resposta.status_code == status.HTTP_200_OK
+        assert resposta.content == b""
+
+        servico.assert_called_once_with(UUID(usuario_id))
+
+    @pytest.mark.parametrize(
+        ("usuario_id", "mensagem"),
+        [
+            ("", "È obrigatorio informar o id do usuário"),
+            ("   ", "È obrigatorio informar o id do usuário"),
+            (None, "È obrigatorio informar o id do usuário"),
+            ("guid-invalido", _ERRO_GERAL),
+            ({"usuarioId": _ID_USUARIO_CJ}, _ERRO_GERAL),
+        ],
+    )
+    def test_identificador_invalido(
+        self,
+        cliente: APIClient,
+        usuario_id: object,
+        mensagem: str,
+    ) -> None:
+        """Preserva as mensagens de validação do endpoint."""
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(usuario_id),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == mensagem
+
+        servico.assert_not_called()
+
+    def test_falha_inesperada(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Retorna a mensagem geral quando a integração falhar."""
+        with patch(
+            _SERVICO_REMOCAO_CJ,
+            side_effect=RuntimeError,
+        ):
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_400_BAD_REQUEST
+        assert resposta.json() == _ERRO_GERAL
+
+    def test_api_key_ausente(
+        self,
+        cliente: APIClient,
+    ) -> None:
+        """Impede a remoção sem autenticação."""
+        cliente.credentials()
+
+        with patch(_SERVICO_REMOCAO_CJ) as servico:
+            resposta = cliente.post(
+                reverse("eol-autenticacao-sgp-remover-perfil-cj"),
+                data=json.dumps(_ID_USUARIO_CJ),
+                content_type="application/json",
+            )
+
+        assert resposta.status_code == status.HTTP_401_UNAUTHORIZED
+
+        servico.assert_not_called()

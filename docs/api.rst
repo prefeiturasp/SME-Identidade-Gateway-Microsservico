@@ -69,7 +69,7 @@ Provedores de identidade
 ------------------------------
 
 .. automodule:: apps.provedores.contratos
-   :members: ProvedorIdentidade
+   :members: ProvedorIdentidade, ProvedorAutorizacao
 
 .. autoclass:: apps.provedores.contratos.UsuarioIdentidade
 
@@ -80,6 +80,9 @@ Provedores de identidade
    :members:
 
 .. automodule:: apps.provedores.keycloak
+   :members:
+
+.. automodule:: apps.provedores.autorizacao
    :members:
 
 Gestão de Usuário
@@ -103,5 +106,14 @@ EOL Autenticação SGP
 .. automodule:: apps.eol_autenticacao_sgp.api.serializers
    :members:
 
-.. automodule:: apps.eol_autenticacao_sgp.services
+.. automodule:: apps.eol_autenticacao_sgp.services.autenticacao_sgp
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services.consulta_usuario_sgp
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services.clientes
+   :members:
+
+.. automodule:: apps.eol_autenticacao_sgp.services.alterar_senha
    :members:

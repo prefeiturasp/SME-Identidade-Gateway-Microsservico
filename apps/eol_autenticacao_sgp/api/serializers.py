@@ -5,6 +5,8 @@ from typing import Any
 
 from rest_framework import serializers
 
+from apps.eol_autenticacao.api.serializers import TextoSemValorInicial
+
 
 class ConsultaPermissoesPerfilRequestSerializer(serializers.Serializer):
     """Valida o GUID do perfil utilizado na consulta de permissões."""
@@ -124,3 +126,88 @@ class DadosAcessoSGPResponseSerializer(serializers.Serializer):
     permissoes = serializers.ListField(
         child=serializers.IntegerField(),
     )
+
+
+class AlterarEmailSGPRequestSerializer(serializers.Serializer):
+    """Valide os parâmetros para alteração de e-mail no SGP."""
+
+    Usuario = TextoSemValorInicial(
+        source="login",
+        required=True,
+        error_messages={
+            "required": "É necessario informar o usuário",
+            "blank": "É necessario informar o usuário",
+        },
+    )
+    Email = TextoSemValorInicial(
+        source="email",
+        required=True,
+        error_messages={
+            "required": "É necessario informar o novo e-mail",
+            "blank": "É necessario informar o novo e-mail",
+        },
+    )
+
+
+class UsuarioExisteCoreSSORequestSerializer(serializers.Serializer):
+    """Valide o usuário para a consulta de existência."""
+
+    usuario = TextoSemValorInicial(required=True)
+
+
+class ReiniciarSenhaSGPRequestSerializer(serializers.Serializer):
+    """Valida os parâmetros para reiniciar senha."""
+
+    login = TextoSemValorInicial(
+        required=True,
+        error_messages={
+            "required": "Login obrigatório",
+            "blank": "Login obrigatório",
+        },
+    )
+
+
+class ReiniciarSenhaSGPResponseSerializer(serializers.Serializer):
+    """Representa os dados de sucesso no formato esperado pelo SGP."""
+
+    codigoRf = serializers.CharField(allow_null=True)
+
+
+class AlterarSenhaSGPRequestSerializer(serializers.Serializer):
+    """Valida o formulário de alteração de senha do SGP."""
+
+    login = serializers.CharField(
+        required=True,
+        help_text="Login cadastrado do usuário, normalmente RF ou CPF.",
+        max_length=20,
+    )
+    senha = serializers.CharField(
+        required=True,
+        help_text="Nova senha definitiva.",
+        max_length=100,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+
+class ObterResumoRequestSerializer(serializers.Serializer):
+    """Valida o login informado na rota de resumo SGP."""
+
+    login = serializers.CharField(
+        required=True,
+        trim_whitespace=False,
+        help_text="Login cadastrado, RF ou CPF.",
+    )
+
+
+class ObterResumoResponseSerializer(serializers.Serializer):
+    """Representa o resumo no formato legado do SGP."""
+
+    id = serializers.UUIDField(
+        read_only=True, help_text="UUID de compatibilidade com o CoreSSO."
+    )
+    nome = serializers.CharField(allow_blank=True, read_only=True)
+    numeroDocumento = serializers.CharField(
+        source="numero_documento", allow_null=True, read_only=True
+    )
+    login = serializers.CharField(read_only=True)

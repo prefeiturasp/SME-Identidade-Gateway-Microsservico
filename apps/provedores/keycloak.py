@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from keycloak import KeycloakOpenID
@@ -16,7 +16,7 @@ from keycloak.exceptions import (
     KeycloakPostError,
     KeycloakPutError,
 )
-from requests.exceptions import Timeout
+from requests.exceptions import Timeout  # type: ignore[import-untyped]
 
 from apps.autenticacao.keycloak_admin import (
     buscar_usuario_por_login,
@@ -85,8 +85,8 @@ class ProvedorKeycloak:
     def _erro_operacao(erro: Exception) -> ProvedorIndisponivelError:
         """Distingue tempo limite confirmado de outras falhas do SDK."""
         if (
-            isinstance(erro, (Timeout, TimeoutError))
-            or isinstance(erro.__cause__, (Timeout, TimeoutError))
+            isinstance(erro, Timeout | TimeoutError)
+            or isinstance(erro.__cause__, Timeout | TimeoutError)
             or (isinstance(erro, KeycloakError) and erro.response_code == 504)
         ):
             return TempoLimiteProvedorError()
@@ -274,8 +274,13 @@ class ProvedorKeycloak:
             usuario_id: Identificador da conta no realm.
             senha: Nova credencial definitiva.
 
+        Returns:
+            None após a atualização da credencial.
+
         Raises:
-            AlteracaoSenhaRejeitadaError: Se a senha não tiver sido aplicada.
+            SenhaNoHistoricoError: Se o histórico impedir a reutilização.
+            SenhaForaPoliticaError: Se a senha for recusada pela política.
+            AlteracaoSenhaRejeitadaError: Se houver outra rejeição confirmada.
             ProvedorIndisponivelError: Se o resultado for incerto.
         """
         try:
@@ -331,6 +336,134 @@ class ProvedorKeycloak:
                 raise AlteracaoNomeRejeitadaError(
                     "O provedor rejeitou a alteração de nome."
                 ) from erro
+            raise self._erro_operacao(erro) from erro
+
+    def alterar_email(
+        self,
+        conta: UsuarioIdentidade,
+        email: str,
+    ) -> None:
+        """Atualiza o e-mail da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            email: Novo endereço de e-mail.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        payload: dict[str, Any] = {"email": email}
+
+        if conta.email != email:
+            payload["emailVerified"] = False
+
+        try:
+            self._cliente.update_user(
+                user_id=conta.id,
+                payload=payload,
+            )
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
+    def ativar_usuario(self, conta_id: str) -> None:
+        """Ativa a conta no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        try:
+            self._cliente.enable_user(user_id=conta_id)
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
+    def reiniciar_senha(
+        self,
+        conta: UsuarioIdentidade,
+        senha: str,
+        temporaria: bool = True,
+    ) -> None:
+        """Reinicia a senha da conta no Keycloak.
+
+        Args:
+            conta: Conta identificada no realm.
+            senha: Senha padrão.
+            temporaria: Indica se a senha deve ser temporária.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a alteração não puder ser concluída.
+        """
+        try:
+            self._cliente.set_user_password(
+                user_id=conta.id, password=senha, temporary=temporaria
+            )
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
+            raise self._erro_operacao(erro) from erro
+
+    def limpar_historico_senhas_por_usuario(
+        self,
+        conta_id: str,
+    ) -> int:
+        """Limpa o histórico de senhas do usuário no Keycloak.
+
+        Args:
+            conta_id: Identificador da conta no contexto do provedor.
+
+        Returns:
+            Quantidade de registros removidos do histórico.
+
+        Raises:
+            ContaNaoEncontradaError: Se a conta não existir.
+            ProvedorIndisponivelError: Se a operação falhar tecnicamente.
+        """
+        try:
+            credenciais = self._cliente.get_credentials(conta_id)
+
+            tipos_credenciais = ["password-history", "password"]
+
+            historico_credenciais = [
+                credencial
+                for credencial in credenciais
+                if credencial.get("type") in tipos_credenciais
+            ]
+
+            for credential in historico_credenciais:
+                self._cliente.delete_credential(
+                    user_id=conta_id,
+                    credential_id=credential["id"],
+                )
+
+            return len(historico_credenciais)
+        except (KeycloakError, OSError) as erro:
+            if (
+                isinstance(erro, KeycloakPutError)
+                and erro.response_code == 404
+            ):
+                raise ContaNaoEncontradaError from erro
+
             raise self._erro_operacao(erro) from erro
 
     @classmethod
@@ -458,21 +591,24 @@ class ProvedorKeycloak:
         self,
         *,
         login: str,
-        senha: str,
+        senha: str | None,
         nome: str,
         email: str | None,
-        rf: str,
+        rf: str | None,
         cpf: str,
+        com_senha_temporaria: bool = False,
     ) -> UsuarioIdentidadeCompatibilidade:
-        """Cria a conta no Keycloak com senha definitiva.
+        """Cria a conta no Keycloak.
 
         Args:
             login: Login do usuário.
-            senha: Senha inicial da conta.
+            senha: Senha inicial. Use None para criar a conta sem senha.
             nome: Nome completo do usuário.
             email: E-mail cadastrado, quando disponível.
-            rf: Registro funcional confirmado no EOL.
+            rf: Registro funcional confirmado no EOL, ou None para uma
+                conta externa sem RF.
             cpf: CPF confirmado no EOL.
+            com_senha_temporaria: Indica se a senha fornecida é temporária.
 
         Returns:
             Conta criada com os atributos de compatibilidade persistidos.
@@ -480,31 +616,36 @@ class ProvedorKeycloak:
         Raises:
             ContaJaExisteError: Se houver conflito de cadastro.
             TempoLimiteProvedorError: Se a operação exceder o tempo limite.
-            ProvedorIndisponivelError: Se a criação falhar ou for incerta.
+            ProvedorIndisponivelError: Se o nome estiver vazio, a criação
+                falhar ou a conta criada não puder ser confirmada.
         """
         partes_nome = nome.split()
         if not partes_nome:
             raise ProvedorIndisponivelError
         primeiro_nome, *sobrenomes = partes_nome
-        payload = {
+        atributos = {
+            "cpf": [cpf],
+            "fonte": ["eol"],
+            "id_coresso": [str(uuid4())],
+        }
+        if rf is not None:
+            atributos["rf"] = [rf]
+
+        payload: dict[str, Any] = {
             "username": login,
             "enabled": True,
             "firstName": primeiro_nome,
             "lastName": " ".join(sobrenomes),
-            "credentials": [
+            "attributes": atributos,
+        }
+        if senha is not None:
+            payload["credentials"] = [
                 {
                     "type": "password",
                     "value": senha,
-                    "temporary": False,
+                    "temporary": com_senha_temporaria,
                 }
-            ],
-            "attributes": {
-                "cpf": [cpf],
-                "rf": [rf],
-                "fonte": ["eol"],
-                "id_coresso": [str(uuid4())],
-            },
-        }
+            ]
         if email:
             payload["email"] = email
 
@@ -562,7 +703,6 @@ class ProvedorKeycloak:
             max_retries=max_retries,
         )
 
-
     def _obter_openid_keycloak(self) -> KeycloakOpenID:
         """Inicializa o cliente OpenID Connect do Gateway.
 
@@ -583,3 +723,51 @@ class ProvedorKeycloak:
             realm_name=settings.KEYCLOAK_REALM,
             verify=settings.KEYCLOAK_VERIFICAR_SSL,
         )
+
+    def obter_id_por_coresso(self, usuario_id: UUID) -> str | None:
+        """Consulta o identificador interno pelo UUID do CoreSSO.
+
+        Args:
+            usuario_id: Identificador original do usuário no CoreSSO.
+
+        Returns:
+            Identificador interno da conta ou None quando não encontrada.
+
+        Raises:
+            ProvedorIndisponivelError: Se a consulta falhar ou retornar
+                dados inválidos ou ambíguos.
+        """
+        identificador = str(usuario_id)
+
+        usuarios = self._executar(
+            lambda: self._cliente.get_users(
+                query={
+                    "q": f"id_coresso:{identificador}",
+                    "exact": True,
+                    "max": 2,
+                }
+            )
+        )
+
+        if not isinstance(usuarios, list) or len(usuarios) > 1:
+            raise ProvedorIndisponivelError
+
+        if not usuarios:
+            return None
+
+        usuario = usuarios[0]
+
+        if not isinstance(usuario, dict):
+            raise ProvedorIndisponivelError
+
+        id_coresso = self._atributo(usuario, "id_coresso")
+
+        if (id_coresso or "").casefold() != identificador:
+            return None
+
+        conta_id = usuario.get("id")
+
+        if not isinstance(conta_id, str) or not conta_id.strip():
+            raise ProvedorIndisponivelError
+
+        return conta_id

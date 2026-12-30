@@ -288,3 +288,505 @@ de compatibilidade:
 
 Parâmetros inválidos são tratados pela camada de validação
 do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarEmail`
+
+### Objetivo da alteração de e-mail
+
+A operação utiliza o usuário informado para localizar a conta no Keycloak
+e atualizar seu endereço de e-mail, independentemente da situação
+cadastral do usuário.
+
+### Contrato de entrada da alteração de e-mail
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`.
+
+Os parâmetros devem ser enviados por formulário, utilizando um dos
+seguintes tipos de conteúdo:
+
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `Usuario` | String | Sim | Login cadastrado do usuário no provedor de identidade. |
+| `Email` | String | Sim | Novo endereço de e-mail a ser associado à conta. |
+
+### Fluxo da alteração de e-mail
+
+1. Autenticar a requisição pela API Key do Gateway.
+2. Validar os parâmetros obrigatórios do formulário.
+3. Obter o provedor de identidade configurado.
+4. Consultar a conta pelo login informado.
+5. Caso a conta exista, atualizar o endereço de e-mail no Keycloak.
+6. Retornar o resultado da operação.
+
+### Contrato de saída da alteração de e-mail
+
+A operação não retorna dados cadastrais do usuário.
+
+| HTTP | Descrição |
+|---|---|
+| `200 OK` | Solicitação concluída com sucesso, sem corpo de resposta. |
+| `400 Bad Request` | Parâmetros obrigatórios inválidos ou falha na operação. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+
+#### Exemplo de sucesso na alteração
+
+```http
+HTTP/1.1 200 OK
+```
+
+#### Exemplo de ausência do usuário no formulário
+
+HTTP `400 Bad Request`
+
+```json
+{
+  "Usuario": [
+    "É necessario informar o usuário"
+  ]
+}
+```
+
+#### Exemplo de ausência do e-mail no formulário
+
+HTTP `400 Bad Request`
+
+```json
+{
+  "Email": [
+    "É necessario informar o novo e-mail"
+  ]
+}
+```
+
+#### Exemplo de falha na alteração
+
+HTTP `400 Bad Request`
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/UsuarioExisteCoreSSO`
+
+O endpoint realiza exclusivamente uma consulta de existência no
+Keycloak, sem alterar dados cadastrais, credenciais ou permissões
+do usuário.
+
+### Contrato de entrada da consulta de existência
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`.
+
+O parâmetro deve ser enviado por formulário, utilizando um dos
+seguintes tipos de conteúdo:
+
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `usuario` | String | Sim | Login cadastrado do usuário no provedor de identidade. |
+
+Exemplo de requisição:
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/UsuarioExisteCoreSSO HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+
+usuario=1234567
+```
+
+### Fluxo da consulta de existência
+
+1. Autenticar a requisição pela API Key do Gateway.
+2. Validar o login informado.
+3. Obter o provedor de identidade configurado.
+4. Consultar a conta pelo login no Keycloak.
+5. Retornar HTTP 200 quando a conta for encontrada.
+6. Retornar HTTP 404 quando a conta não for encontrada.
+
+### Contrato de saída da consulta de existência
+
+O resultado da consulta é representado exclusivamente pelo código
+de status HTTP quando a operação é concluída.
+
+| HTTP | Descrição |
+|---|---|
+| `200 OK` | Usuário encontrado, sem corpo de resposta. |
+| `400 Bad Request` | Login inválido ou falha na consulta. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `404 Not Found` | Usuário não encontrado, sem corpo de resposta. |
+
+#### Exemplo de usuário encontrado
+
+```http
+HTTP/1.1 200 OK
+```
+
+#### Exemplo de usuário não encontrado
+
+```http
+HTTP/1.1 404 Not Found
+```
+
+#### Exemplo de login não informado
+
+HTTP `400 Bad Request`
+
+```json
+"O usuário é obrigatorio"
+```
+
+#### Exemplo de falha na consulta de existência
+
+HTTP `400 Bad Request`
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/ReiniciarSenha`
+
+O endpoint valida a existência do usuário no keycloak, ativa o usuário se estiver desativado 
+e realiza o reinicialização da senha. Caso o usuário não esteja na base do keycloak, é realizado 
+um consulta no endpoint `buscar-usuario-eol` no `MS-Professores` para buscar os 
+dados caso exista e assim ser criado um novo usuário (primeiro acesso). Nos dois casos será 
+utilizando a senha padrão do legado.
+
+### Contrato de entrada da reinicialização de senha
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`.
+
+O parâmetro deve ser enviado por formulário, utilizando um dos
+seguintes tipos de conteúdo:
+
+- `application/x-www-form-urlencoded`
+- `multipart/form-data`
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `login` | String | Sim | Login cadastrado do usuário no provedor de identidade. |
+
+Exemplo de requisição:
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/ReiniciarSenha HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+
+login=1234567
+```
+
+### Fluxo da reinicialização de senha
+
+1. Autenticar a requisição pela API Key do Gateway.
+2. Validar o login informado.
+3. Obter o provedor de identidade configurado.
+4. Consultar a conta pelo login no Keycloak.
+5. Se existir, verifica se está desativado, se sim, ativa.
+6. E reinicia a senha no padrão legado.
+7. Caso não exista, busca os dados via endpoint `buscar-usuario-eol`
+no `MS-Professores`, caso exista, cria um usuário de primeiro acesso
+com a senha no padrão legado.
+8. Retornar HTTP 200 com o `codigoRf=null`, caso o login seja `cpf` e 
+retorna com valor quando o login é com `rf`.
+9. Retornar HTTP 400 com mensagem.
+
+### Contrato de saída da reinicialização de senha
+
+O resultado da consulta é representado exclusivamente pelo código
+de status HTTP quando a operação é concluída.
+
+| HTTP | Descrição |
+|---|---|
+| `200 OK` | Usuário encontrado, com o `codigoRf` com resultado quando `login` é um rf. |
+| `400 Bad Request` | Login inválido ou falha na consulta. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+
+#### Exemplo de operação realizada com sucesso e com login sendo RF
+
+```http
+HTTP/1.1 200 OK
+```
+
+```json
+{
+  "codigoRf": 1234567
+}
+```
+
+#### Exemplo de operação realizada com sucesso e com login sendo CPF
+
+```http
+HTTP/1.1 200 OK
+```
+
+```json
+{
+  "codigoRf": null
+}
+```
+
+#### Exemplo de usuário não encontrado na reinicialização de senha
+
+```http
+HTTP/1.1 400 Bad Request
+```
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+#### Exemplo de login não informado na reinicialização de senha
+
+```http
+HTTP/1.1 400 Bad Request
+```
+
+```json
+"Login obrigatório"
+```
+
+#### Exemplo de falha durante o processo de reiniciar senha
+
+```http
+HTTP/1.1 400 Bad Request
+```
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AtribuirPerfilCJ`
+
+Disponibiliza a atribuição do perfil Professor CJ ao usuário identificado
+pelo UUID do CoreSSO. A atribuição é realizada diretamente no Keycloak,
+no client correspondente ao sistema SGP.
+
+### Requisição de atribuição do perfil CJ
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AtribuirPerfilCJ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+"996268ee-39e3-e199-a791-00155d02e799"
+```
+
+O corpo da requisição deve conter uma string JSON representando o UUID
+original do usuário no CoreSSO, disponibilizado no atributo `id_coresso`
+da conta no Keycloak.
+
+O identificador pode ser informado em maiúsculas ou minúsculas.
+
+A rota é protegida pela API Key padrão do Gateway.
+
+### Respostas da atribuição do perfil CJ
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Perfil atribuído ou previamente vinculado ao usuário. Resposta sem corpo. |
+| `400 Bad Request` | Identificador não informado, inválido, zerado ou inexistente. Também contempla falhas na consulta ou na atribuição do perfil. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `415 Unsupported Media Type` | Tipo de conteúdo não suportado. |
+
+#### Identificador obrigatório
+
+Quando o identificador estiver vazio ou contiver somente espaços,
+o endpoint retorna HTTP `400` com a seguinte mensagem:
+
+```json
+"È obrigatorio informar o id do usuário"
+```
+
+#### Identificador zerado ou usuário inexistente
+
+Quando o identificador for um UUID zerado ou a conta não for
+encontrada, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um problema na conexão com o banco do EOL. Por favor, contate a SME."
+```
+
+#### Identificador inválido ou falha na atribuição
+
+Quando o identificador possuir formato inválido ou ocorrer uma falha
+durante a operação, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+Requisições com JSON malformado recebem o tratamento padrão de
+validação do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/RemoverPerfilCJ`
+
+Disponibiliza a remoção do perfil Professor CJ da conta identificada
+pelo UUID do CoreSSO. A operação remove exclusivamente o vínculo
+do usuário com a client role correspondente ao perfil no Keycloak.
+
+### Requisição de remoção do perfil CJ
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/RemoverPerfilCJ HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/json
+
+"996268ee-39e3-e199-a791-00155d02e799"
+```
+
+O corpo da requisição deve conter uma string JSON representando
+o UUID original do usuário no CoreSSO, disponibilizado no
+atributo `id_coresso` da conta no Keycloak.
+
+O identificador pode ser informado em maiúsculas ou minúsculas.
+
+A rota é protegida pela API Key padrão do Gateway.
+
+### Respostas da remoção do perfil CJ
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Perfil removido, perfil não vinculado, usuário inexistente ou UUID zerado. Resposta sem corpo. |
+| `400 Bad Request` | Identificador não informado, inválido ou falha durante a consulta ou remoção do perfil. |
+| `401 Unauthorized` | API Key ausente ou inválida. |
+| `415 Unsupported Media Type` | Tipo de conteúdo não suportado. |
+
+#### Identificador obrigatório na remoção
+
+Quando o identificador estiver vazio ou contiver somente espaços,
+o endpoint retorna HTTP `400`:
+
+```json
+"È obrigatorio informar o id do usuário"
+```
+
+#### Identificador inválido ou falha na remoção
+
+Quando o identificador possuir formato inválido ou ocorrer uma
+falha durante a operação, o endpoint retorna HTTP `400`:
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```
+
+Requisições com JSON malformado recebem o tratamento padrão
+de validação do Gateway.
+
+## Endpoint `POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha`
+
+Define uma nova senha permanente para uma conta ativa no Keycloak. A
+operação consulta e atualiza a conta no provedor de identidade sem
+consultar os microsserviços do EOL.
+
+### Contrato de entrada da alteração de senha
+
+A requisição deve ser autenticada pela API Key do Gateway, utilizando
+o header definido pela configuração `API_KEY_HEADER`. Envie os campos abaixo no corpo como
+`application/x-www-form-urlencoded`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+| --- | --- | --- | --- |
+| `login` | String | Sim | Login cadastrado no Provedor, normalmente RF ou CPF. Até 20 caracteres. Os espaços nas extremidades são removidos. |
+| `senha` | String | Sim | Nova senha definitiva com até 100 caracteres. Os espaços são preservados. |
+
+```http
+POST /identidade-gateway/api/v1/eol-autenticacao-sgp/AlterarSenha HTTP/1.1
+X-API-Key: <chave-do-gateway>
+Content-Type: application/x-www-form-urlencoded
+Accept: application/json
+
+login=1234567&senha=Exemplo%2B2026%21
+```
+
+### Regras da alteração de senha
+
+1. O Gateway busca o login no Provedor e exige que a conta esteja ativa.
+2. O serviço rejeita a senha padrão definida, antes de gravar a nova credencial.
+3. O Provedor verifica o histórico e as demais políticas do realm ao
+   aplicar a senha definitiva.
+
+### Contrato de saída da alteração de senha
+
+| HTTP | Condição | Corpo |
+| --- | --- | --- |
+| `200 OK` | Senha alterada. | Vazio. |
+| `400 Bad Request` | Campo obrigatório ausente, vazio ou acima do limite. | Objeto JSON com uma lista de mensagens por campo inválido. |
+| `400 Bad Request` | Falha técnica, inclusive timeout. | `"Houve um comportamento inesperado do sistema. Por favor, contate a SME."` |
+| `401 Unauthorized` | API Key ausente ou inválida. | Objeto JSON com o campo `detail`. |
+| `401 Unauthorized` | Conta ausente ou inativa. | `"Usuário ou senha incorretos."` |
+| `401 Unauthorized` | Nova senha igual à senha padrão. | `"A nova senha não pode ser uma senha padrão"` |
+| `401 Unauthorized` | Nova senha recusada pelo histórico. | `"A nova senha não pode ser uma das ultimas 5 anteriores"` |
+| `401 Unauthorized` | Nova senha recusada por outra política do realm. | `"A nova senha não atende a política de segurança."` |
+
+## Endpoint `GET /identidade-gateway/api/v1/eol-autenticacao-sgp/{login}/obter/resumo`
+
+Consulta o resumo cadastral pelo login e cria a conta no Provedor quando
+há um vínculo elegível no MS Professores. Informe `login` na rota e envie
+a API Key do Gateway no cabeçalho definido em `API_KEY_HEADER`, cujo
+valor padrão é `X-API-Key`.
+
+```http
+GET /identidade-gateway/api/v1/eol-autenticacao-sgp/0012345/obter/resumo HTTP/1.1
+X-API-Key: <chave-do-gateway>
+```
+
+### Fluxo da consulta de resumo
+
+1. Buscar a conta pelo login cadastrado no Provedor. Se encontrada,
+   devolve o resumo da conta, inclusive quando ela estiver inativa.
+
+2. Se a conta estiver ausente, consulta os dados de vínculos no
+   MS Professores. Um login composto apenas por dígitos decimais e com
+   mais de sete caracteres segue para a consulta por CPF. Os demais
+   seguem por RF.
+
+   | Identificador | Consulta no MS Professores |
+   | --- | --- |
+   | RF | `GET /api/v1/professores/servidores/resumo/?codigo_rf={login}` |
+   | CPF | `GET /api/v1/funcionarios/resumo/?cpf={login}` |
+
+3. Selecionar o primeiro vínculo com tipo de escola `0`, `1`, `2`, `3`,
+   `4`, `11`, `12`, `16`, `17`, `20`, `28`, `31`, `32` ou `33`. Um tipo
+   nulo é tratado como `0`. Se o CPF do primeiro vínculo estiver vazio,
+   usar o primeiro vínculo de tipo `2` ou `17`. A consulta por CPF pode
+   incluir contratos encerrados disponíveis no MS Professores.
+
+4. Se o vínculo selecionado tiver nome e CPF, criar a conta no Provedor
+   sem senha inicial. Para criar por RF, armazenar também o RF cadastral.
+   Na criação por CPF, usar o CPF como login e deixar o RF ausente.
+
+### Respostas da consulta de resumo
+
+| HTTP | Comportamento |
+| --- | --- |
+| `200 OK` | Retorna o resumo da conta encontrada ou criada. |
+| `204 No Content` | Conta ausente e nenhum vínculo elegível com CPF. A resposta tem corpo vazio. |
+| `400 Bad Request` | Login inválido, falha na integração, dados inconsistentes ou conflito na criação da conta. |
+| `401 Unauthorized` | API Key do Gateway ausente ou inválida. |
+
+O campo `id` contém o UUID de compatibilidade com o CoreSSO. Para uma
+conta existente, `login`, `nome` e `numeroDocumento` vêm do Provedor.
+Para uma conta nova, o login vem da rota e o
+nome e o número do documento vêm do vínculo selecionado.
+
+```json
+{
+  "id": "aaaaaaaa-0000-0000-0000-000000000001",
+  "nome": "Maria Silva",
+  "numeroDocumento": "00123456789",
+  "login": "0012345"
+}
+```
+
+Em caso de `400`, o corpo contém a mensagem genérica como string JSON.
+
+```json
+"Houve um comportamento inesperado do sistema. Por favor, contate a SME."
+```

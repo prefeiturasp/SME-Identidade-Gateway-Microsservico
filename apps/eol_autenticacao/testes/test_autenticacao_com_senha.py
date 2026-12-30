@@ -78,7 +78,7 @@ def integracoes(settings: Any) -> Iterator[MagicMock]:
         patch("keycloak.KeycloakAdmin", new=dependencias.obter_admin),
         patch("keycloak.KeycloakOpenID", new=dependencias.obter_openid),
         patch(
-            "apps.eol_autenticacao.services.clientes.get_api_client",
+            "apps.core.api_clients.get_api_client",
             side_effect=clientes.__getitem__,
         ),
     ):
