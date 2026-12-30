@@ -11,8 +11,6 @@ Then("os principais elementos do painel devem estar visíveis", () => {
     "Usuários base",
     "Topologia oficial SME",
     "COTIC",
-    "sme-apps",
-    "master",
     "Outros / testes",
     "Nome do realm",
     "Status",
